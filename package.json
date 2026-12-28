@@ -1,0 +1,36 @@
+{
+  "name": "dawdlemere",
+  "version": "1.0.0",
+  "description": "An unhurried role-playing game for the corner of your screen.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "repository": "github:DanSaren/dawdlemere",
+  "homepage": "https://dansaren.github.io/dawdlemere/",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "vite",
+    "art": "node tools/art/build.ts",
+    "build": "tsc && vite build && node tools/standalone.ts",
+    "preview": "vite preview",
+    "test": "node --test \"tests/*.test.ts\"",
+    "e2e": "node e2e/run.ts",
+    "balance": "node tools/balance.ts",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "check": "npm run lint && tsc && npm test",
+    "desktop": "tauri dev",
+    "desktop:build": "tauri build",
+    "pictures": "node tools/pictures.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/node": "^26.6.12",
+    "puppeteer-core": "^26.3.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}
