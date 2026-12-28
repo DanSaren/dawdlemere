@@ -33,6 +33,7 @@ interface Growth {
 const TOOLS: Partial<Record<string, SpriteName>> = { wood: 'skill-wood', mine: 'skill-mine', smelt: 'hammer-2', forge: 'hammer-2' };
 const JOB_SPOT = { wood: 'wood', mine: 'mine', fish: 'fish', smelt: 'smith', cook: 'cook' } as const;
 const CHIPS: Partial<Record<string, string>> = { wood: '#d6b07a', mine: '#dfe4e2', smelt: '#f3cd4c', forge: '#f3cd4c' };
+const BLADES: Partial<Record<string, string>> = { forest: '#9ba850', hills: '#e8a450', marsh: '#5ab8a0', snow: '#cdeaf0' };
 const BOSS_SPOT = [126, 92] as const;
 const CHEST_SPOT = [120, 86] as const;
 const THROWN = 0.28;
@@ -522,7 +523,8 @@ export class Scene {
     const { state } = game;
     const { act, task } = state;
     const out: Drawable[] = [];
-    for (const g of this.growths) if (g.away <= 0) out.push({ y: g.y, draw: () => atlas.draw(pen, g.kind, g.x, g.y) });
+    for (const g of this.growths)
+      if (g.away <= 0) out.push({ y: g.y, draw: () => atlas.draw(pen, g.kind === 'pot' ? 'pot' : sprite(`tuft-${room.look}`), g.x, g.y) });
 
     if (task.kind === 'field') {
       const { secret } = FIELDS[task.field] as Field;
@@ -702,7 +704,7 @@ export class Scene {
       return () => {
         growth.away = 35 + Math.random() * 40;
         const gold = cut(game);
-        this.effects.chips(growth.x, growth.y - 4, growth.kind === 'pot' ? '#c0703a' : '#7fb850', 8);
+        this.effects.chips(growth.x, growth.y - 4, growth.kind === 'pot' ? '#c0703a' : (BLADES[room.look] ?? '#7fb850'), 8);
         this.effects.pop(gold ? 'pip' : 'skill-vigor', growth.x, growth.y - 4);
       };
     const { foe } = this;

@@ -58,7 +58,7 @@ function storied(ui: Ui, live: Live): HTMLElement[] {
           const known = state.uniques.includes(id);
           const face = icon(itemSprite({ kind: u.kind, level: u.region * 3 + 4 }));
           if (!known) face.classList.add('unknown');
-          const from = u.boss ? region(u.region).dungeon.boss.name : `anything in ${region(u.region).name}`;
+          const from = u.boss ? region(u.region).dungeon.boss.name : `something in ${region(u.region).name}`;
           return el(
             'article',
             `row${known ? '' : ' closed'}`,

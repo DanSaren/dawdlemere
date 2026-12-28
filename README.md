@@ -35,8 +35,8 @@ Your hero sets out to get them back. You can watch, help, or get on with your wo
 
 <p align="center"><img src="docs/guardian.png" width="49%" alt="Nan Longlegs, guardian of the Hollow Oak"> <img src="docs/village.png" width="49%" alt="The village with its lanterns"></p>
 
-The small button on the picture folds the game down to a little window. In the desktop app that window stays on top
-of the others.
+The small button on the picture folds the game down to a little window. On Windows and X11 the desktop app keeps that
+window on top of the others. Wayland leaves that choice to you: look for _Always on top_ in the menu of the title bar.
 
 <p align="center"><img src="docs/mini.png" width="300" alt="The small window: picture, hearts, purse and abilities"></p>
 

@@ -89,6 +89,45 @@ const puff = (step: number): Surface =>
     }
   }, 20);
 
+const tuft = (blade: Ramp): Surface =>
+  sprite(13, 11, (s) =>
+    s.part((p) =>
+      p
+        .poly(
+          [
+            [1, 10],
+            [0, 3],
+            [4, 7],
+          ],
+          blade[2],
+        )
+        .poly(
+          [
+            [3, 10],
+            [4, 0],
+            [7, 8],
+          ],
+          blade[3],
+        )
+        .poly(
+          [
+            [6, 10],
+            [9, 1],
+            [9, 8],
+          ],
+          blade[2],
+        )
+        .poly(
+          [
+            [8, 10],
+            [13, 4],
+            [12, 10],
+          ],
+          blade[1],
+        ),
+    ),
+  );
+
 export const props: Record<string, Surface | Surface[]> = {
   heart: [heart(0), heart(1), heart(2)],
   chest: [chest(false), chest(true)],
@@ -134,43 +173,12 @@ export const props: Record<string, Surface | Surface[]> = {
       }),
     false,
   ),
-  tuft: sprite(13, 11, (s) =>
-    s.part((p) =>
-      p
-        .poly(
-          [
-            [1, 10],
-            [0, 3],
-            [4, 7],
-          ],
-          R.leaf[2],
-        )
-        .poly(
-          [
-            [3, 10],
-            [4, 0],
-            [7, 8],
-          ],
-          R.leaf[3],
-        )
-        .poly(
-          [
-            [6, 10],
-            [9, 1],
-            [9, 8],
-          ],
-          R.leaf[2],
-        )
-        .poly(
-          [
-            [8, 10],
-            [13, 4],
-            [12, 10],
-          ],
-          R.leaf[1],
-        ),
-    ),
-  ),
+  // Grass to cut, in the colours of each kind of land.
+  'tuft-meadow': tuft(R.leaf),
+  'tuft-forest': tuft(R.moss),
+  'tuft-hills': tuft(R.copper),
+  'tuft-marsh': tuft(R.teal),
+  'tuft-snow': tuft(R.ice),
   pot: sprite(13, 14, (s) => {
     s.part((p) =>
       p.ball(6.5, 8.5, 6, 5.5, R.copper).rect(3, 1, 7, 3, R.copper[2]).rect(3, 1, 7, 1, R.copper[4]).rect(4, 4, 5, 1, R.copper[1]),
