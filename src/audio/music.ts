@@ -114,7 +114,7 @@ export class Music {
     if (!context || !this.settings.music || !this.place) return;
     if (context.state === 'suspended') void context.resume();
     if (this.next < context.currentTime) this.next = context.currentTime + 0.1;
-    while (this.next < context.currentTime + 1) {
+    while (this.next < context.currentTime + 2.5) {
       const tune = PLACES[this.place] ?? BELOW;
       const beat = 60 / tune.tempo;
       this.play(context, tune, tune.bars[this.bar % tune.bars.length] as Tune['bars'][number], beat);

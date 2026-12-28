@@ -164,8 +164,8 @@ export class App {
   private readonly frame = (now: number): void => {
     if (this.stopped) return;
     requestAnimationFrame(this.frame);
-    // Thirty pictures a second are plenty; fewer when calm or when nobody is working in this window.
-    const gap = this.settings.calm ? 90 : document.hasFocus() ? 32 : 48;
+    // This kind of picture needs no more than 25 frames a second, and fewer when the work is in another window.
+    const gap = this.settings.calm ? 120 : document.hasFocus() ? 39 : 64;
     const passed = now - this.drawn;
     if (passed < gap) return;
     this.drawn = now;

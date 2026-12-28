@@ -88,6 +88,10 @@ button .cost {
   margin: 0;
   color: inherit;
 }
+.costs {
+  display: inline-flex;
+  gap: 8px;
+}
 .cost.short {
   color: var(--bad);
 }

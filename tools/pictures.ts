@@ -9,7 +9,15 @@ const PICTURES = [
   { name: 'road', save: traveller(1, 34), tab: 'World', task: { kind: 'field', field: 4 }, step: 0, wait: 2600, size: [1180, 820] },
   { name: 'guardian', save: traveller(1, 34), tab: 'Hero', task: { kind: 'dungeon', region: 1 }, step: 8, wait: 4600, size: [1180, 820] },
   { name: 'village', save: traveller(3, 62), tab: 'Village', task: { kind: 'field', field: 9 }, step: 0, wait: 6000, size: [1180, 820] },
-  { name: 'work', save: traveller(2, 48), tab: 'Work', task: { kind: 'job', job: 'fish', tier: 1 }, step: 0, wait: 4600, size: [1180, 820] },
+  {
+    name: 'work',
+    save: traveller(2, 48),
+    tab: 'Work',
+    task: { kind: 'job', job: 'fish', tier: 1 },
+    step: 0,
+    wait: 4600,
+    size: [1180, 820],
+  },
   { name: 'mini', save: traveller(4, 80), tab: '', task: { kind: 'field', field: 12 }, step: 0, wait: 2600, size: [488, 446] },
 ] as const;
 

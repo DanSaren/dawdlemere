@@ -48,8 +48,7 @@ function workButton(ui: Ui, live: Live, id: string): HTMLElement {
             live.update();
           },
           el('span', '', order.name),
-          gold,
-          stuff,
+          el('span', 'costs', gold, stuff),
         ),
         () => [
           el('b', '', order.name),

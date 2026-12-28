@@ -84,6 +84,7 @@ export class Scene {
   private growths: Growth[] = [];
   private chestOpen = 0;
   private shake = 0;
+  private stabbed = 0;
   private lag = 0;
   private met = -1;
   private spot = 0;
@@ -706,9 +707,16 @@ export class Scene {
       };
     const { foe } = this;
     if (state.act.phase === 'fight' && foe && near(foe.x, foe.y - this.height(foe) / 2, state.act.foe?.boss ? 36 : 19))
-      return () => jab(game);
+      return () => this.stab();
     if (state.pet && near(this.petAt.x, this.petAt.y - 6, 9)) return () => this.effects.pop('skill-vigor', this.petAt.x, this.petAt.y - 10);
     return null;
+  }
+
+  /** However fast someone clicks, an arm is only so quick. */
+  private stab(): void {
+    if (this.time - this.stabbed < 0.12) return;
+    this.stabbed = this.time;
+    jab(this.game);
   }
 
   private probe(field: number, [x, y]: [number, number]): void {

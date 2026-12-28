@@ -40,11 +40,11 @@ of the others.
 
 <p align="center"><img src="docs/mini.png" width="300" alt="The small window: picture, hearts, purse and abilities"></p>
 
-| Key          |                                  |
-| ------------ | -------------------------------- |
-| `Space`, `1` | Raise the shield                 |
+| Key          |                                             |
+| ------------ | ------------------------------------------- |
+| `Space`, `1` | Raise the shield                            |
 | `2` to `7`   | Use an ability yourself, half as hard again |
-| `Esc`        | Leave the small window           |
+| `Esc`        | Leave the small window                      |
 
 ## Install
 

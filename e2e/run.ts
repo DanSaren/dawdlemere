@@ -174,6 +174,14 @@ const errands: Part = async (browser, url) => {
 const panels: Part = async (browser, url) => {
   const { page, errors } = await open(browser, url, traveller(3, 62));
   let seen = 0;
+  // Music on, so that a mistake in it would show up as an error.
+  await tab(page, 'Settings');
+  await page.$$eval('input[type=range]', (sliders) => {
+    for (const s of sliders as HTMLInputElement[]) {
+      s.value = '0.5';
+      s.dispatchEvent(new Event('input'));
+    }
+  });
   for (const [width, height] of [
     [360, 740],
     [820, 600],
