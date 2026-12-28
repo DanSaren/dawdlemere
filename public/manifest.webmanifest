@@ -1,0 +1,14 @@
+{
+  "name": "Dawdlemere",
+  "short_name": "Dawdlemere",
+  "description": "An unhurried role-playing game for the corner of your screen.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#17131c",
+  "theme_color": "#17131c",
+  "icons": [
+    { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icon-1024.png", "sizes": "1024x1024", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

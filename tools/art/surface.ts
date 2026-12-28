@@ -138,7 +138,8 @@ export class Surface {
   /** One pixel of outline in a dark shade of whatever it touches. */
   outline(strength = 0.78): this {
     const before = this.data.slice();
-    const at = (x: number, y: number): Colour => (x < 0 || y < 0 || x >= this.w || y >= this.h ? CLEAR : (before[y * this.w + x] as number));
+    const at = (x: number, y: number): Colour =>
+      x < 0 || y < 0 || x >= this.w || y >= this.h ? CLEAR : (before[y * this.w + x] as number);
     return this.fill((x, y) => {
       if (at(x, y) & 255) return undefined;
       const near = [at(x, y + 1), at(x + 1, y), at(x - 1, y), at(x, y - 1)].find((c) => (c & 255) === 255);

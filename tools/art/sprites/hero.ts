@@ -121,7 +121,10 @@ const LEGS_SIDE = [
 const HEIGHT = 20;
 
 function pose(head: string, body: string, legs: string, bob: number): Surface {
-  return new Surface(16, HEIGHT).grid(0, 17, legs, LEGEND).grid(0, 12 + bob, body, LEGEND).grid(0, bob, head, LEGEND);
+  return new Surface(16, HEIGHT)
+    .grid(0, 17, legs, LEGEND)
+    .grid(0, 12 + bob, body, LEGEND)
+    .grid(0, bob, head, LEGEND);
 }
 
 const walk = (head: string, body: string, legs: string[]): Surface[] => [

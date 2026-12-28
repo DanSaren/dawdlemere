@@ -1,0 +1,75 @@
+# How Dawdlemere is put together
+
+```
+src/core       random numbers, number formats, a very small page helper
+src/game       the rules: no screen, no clock, no browser
+  content/     what there is: creatures, places, gear, buildings, errands (plain data)
+  systems/     what happens: combat, work, loot, finds, trade
+  state.ts     everything that is saved
+  derive.ts    everything that follows from it
+  game.ts      one tick of a tenth of a second, and the commands
+  catchup.ts   the time you were away, played by the same rules
+src/scene      the picture: listens to the game and draws it
+src/audio      sounds and music, made on the spot
+src/ui         the page: stage, HUD, log and one file per panel
+src/platform   saving, settings, the desktop window, working offline
+src-tauri      the desktop app around the page
+tools/art      every picture in the game, as code
+e2e, tests     tests in a real browser, tests of the rules
+```
+
+Dependencies point one way: `ui` and `scene` know `game`, and `game` knows neither. The game tells the world what
+happened through events (`src/game/events.ts`); words, pictures and sounds each make of them what they like.
+
+There are no runtime dependencies. Please keep it that way.
+
+## Checks
+
+```sh
+npm run check      # style, types and rules: a few seconds
+npm run build && npm run e2e          # in a real browser; add part names to run only some
+npm run balance -- 48 6 1             # plays 48 hours, looking in 6 times an hour, with seed 1
+```
+
+`balance` prints when each guardian falls and how strong the hero is by then. Run it with several seeds after
+changing any number.
+
+## Adding things
+
+**A creature or place.** Add the field to `REGIONS` in `src/game/content/world.ts`. Draw the creature and its curio in
+`tools/art/sprites/`, and its place as a small text map in `tools/art/rooms/maps.ts`. Then `npm run art`.
+
+**Gear, a storied piece, a fitting.** `src/game/content/items.ts`. A new power for a storied piece is one entry in
+`PERKS` and one line where it takes effect.
+
+**A building or a wish.** `src/game/content/village.ts`, plus a drawing in `tools/art/sprites/village.ts`.
+
+**An errand.** One entry in `src/game/content/quests.ts`. Add new ones at the end: a save remembers its place by number.
+
+**Something new to save.** Add it to `newState()`. Older saves are filled up with what they lack
+(`src/platform/save.ts`).
+
+## Pictures
+
+`npm run art` paints the atlas, all rooms, the frames and the icons into `src/assets` and `public`. The results are
+part of the repository, so nobody needs this step just to build the game.
+
+```sh
+npm run art -- sheet look.png '^pet-'       # sprites whose name matches, enlarged
+npm run art -- rooms look.png '^field-1$'   # rooms, enlarged
+```
+
+One palette, light from the upper left, outlines in a dark shade of the thing itself, upright eyes with a glint.
+Always look at the result at full size.
+
+## Releasing
+
+Write the section for the new version in `CHANGELOG.md`, commit, then:
+
+```sh
+tools/release.sh 1.2.0
+```
+
+GitHub Actions builds the Windows installer, the Linux packages and the web version, starts each of them once, and
+publishes the release. Running the _release_ workflow by hand only builds, so packages can be tried first.
+Every push to `main` that passes the checks updates the web version.

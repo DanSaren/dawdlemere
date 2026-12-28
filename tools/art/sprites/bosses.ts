@@ -1,4 +1,4 @@
-import { INK, mix, type Ramp, R, WHITE } from '../palette.ts';
+import { INK, mix, R, type Ramp, WHITE } from '../palette.ts';
 import { type Surface, sprite } from '../surface.ts';
 import { embers, eyes } from './faces.ts';
 
@@ -8,35 +8,98 @@ export const bosses: Record<string, Surface> = {
   /** King Rutabaga: a turnip who found a crown. */
   rutabaga: sprite(56, 60, (s) => {
     s.part((p) => {
-      for (const [x, y, w] of [[12, 9, 3], [20, 3, 3], [36, 3, 3], [43, 9, 3]] as const) {
+      for (const [x, y, w] of [
+        [12, 9, 3],
+        [20, 3, 3],
+        [36, 3, 3],
+        [43, 9, 3],
+      ] as const) {
         p.line(28, 18, x, y, R.leaf[2], w);
         p.ball(x, y, 6, 4.5, R.leaf).line(x - 3, y, x + 3, y, R.leaf[3]);
       }
     });
-    s.part((p) => p.line(12, 50, 6, 55, R.cream[1], 3).line(42, 50, 48, 55, R.cream[1], 3).poly([[20, 48], [36, 48], [29, 60]], R.cream[2]));
+    s.part((p) =>
+      p
+        .line(12, 50, 6, 55, R.cream[1], 3)
+        .line(42, 50, 48, 55, R.cream[1], 3)
+        .poly(
+          [
+            [20, 48],
+            [36, 48],
+            [29, 60],
+          ],
+          R.cream[2],
+        ),
+    );
     s.part((p) => {
       p.ball(28, 35, 22, 18, R.cream);
       p.fill((x, y) => (y + Math.sin(x / 3) * 1.5 < 31 && p.get(x, y) ? mix(p.get(x, y), R.violet[2], 0.66) : undefined));
       p.line(9, 41, 15, 42, R.cream[1]).line(40, 45, 46, 43, R.cream[1]).line(20, 50, 26, 51, R.cream[1]);
     });
     s.part((p) => {
-      p.poly([[17, 21], [15, 9], [22, 15], [28, 7], [34, 15], [41, 9], [39, 21]], R.gold).rect(17, 19, 22, 3, R.gold[1]).rect(17, 19, 22, 1, R.gold[3]);
+      p.poly(
+        [
+          [17, 21],
+          [15, 9],
+          [22, 15],
+          [28, 7],
+          [34, 15],
+          [41, 9],
+          [39, 21],
+        ],
+        R.gold,
+      )
+        .rect(17, 19, 22, 3, R.gold[1])
+        .rect(17, 19, 22, 1, R.gold[3]);
       p.rect(27, 14, 2, 3, R.red[3]).rect(20, 16, 2, 2, R.blue[3]).rect(34, 16, 2, 2, R.blue[3]);
     });
     eyes(s, 17, 31, 18, 6, 4);
     s.line(15, 28, 21, 30, INK, 2).line(40, 28, 34, 30, INK, 2);
-    s.poly([[19, 41], [37, 41], [34, 47], [22, 47]], INK).rect(21, 41, 3, 2, WHITE).rect(32, 41, 3, 2, WHITE).rect(25, 45, 6, 2, R.red[2]);
+    s.poly(
+      [
+        [19, 41],
+        [37, 41],
+        [34, 47],
+        [22, 47],
+      ],
+      INK,
+    )
+      .rect(21, 41, 3, 2, WHITE)
+      .rect(32, 41, 3, 2, WHITE)
+      .rect(25, 45, 6, 2, R.red[2]);
   }),
   /** Nan Longlegs: she knits. */
   longlegs: sprite(76, 56, (s) => {
     s.part((p) => {
-      for (const [ax, ay, bx, by] of [[14, 8, 4, 40], [8, 18, 1, 50], [18, 22, 11, 54], [22, 30, 20, 55]] as const)
-        p.line(30, 28, ax, ay, R.night[3], 2).line(ax, ay, bx, by, R.night[2], 2).rect(ax - 1, ay - 1, 4, 3, R.violet[3]);
+      for (const [ax, ay, bx, by] of [
+        [14, 8, 4, 40],
+        [8, 18, 1, 50],
+        [18, 22, 11, 54],
+        [22, 30, 20, 55],
+      ] as const)
+        p.line(30, 28, ax, ay, R.night[3], 2)
+          .line(ax, ay, bx, by, R.night[2], 2)
+          .rect(ax - 1, ay - 1, 4, 3, R.violet[3]);
       p.mirror();
     });
     s.part((p) => {
       p.ball(38, 19, 17, 16, R.violet);
-      for (const [x, y] of [[30, 10], [38, 7], [46, 10], [34, 16], [42, 16]] as const) p.poly([[x - 2.5, y], [x, y - 3], [x + 2.5, y], [x, y + 3]], R.pink[3]);
+      for (const [x, y] of [
+        [30, 10],
+        [38, 7],
+        [46, 10],
+        [34, 16],
+        [42, 16],
+      ] as const)
+        p.poly(
+          [
+            [x - 2.5, y],
+            [x, y - 3],
+            [x + 2.5, y],
+            [x, y + 3],
+          ],
+          R.pink[3],
+        );
     });
     s.part((p) => p.ball(38, 37, 12, 11, R.night));
     s.part((p) => p.ball(38, 28, 11.5, 5, R.stone).ball(38, 23, 5, 4, R.stone));
@@ -49,15 +112,34 @@ export const bosses: Record<string, Surface> = {
   }),
   /** The Boilerback: an old tortoise with a stove for a shell. */
   boilerback: sprite(76, 56, (s) => {
-    s.part((p) => p.ball(18, 48, 7, 6, R.moss).ball(56, 48, 7, 6, R.moss).poly([[62, 40], [74, 44], [62, 46]], R.moss));
-    s.part((p) => p.rect(41, 2, 9, 14, R.iron[1]).rect(42, 2, 3, 14, R.iron[2]).rect(39, 1, 13, 4, R.iron[2]).rect(39, 1, 13, 1, R.iron[3]));
+    s.part((p) =>
+      p
+        .ball(18, 48, 7, 6, R.moss)
+        .ball(56, 48, 7, 6, R.moss)
+        .poly(
+          [
+            [62, 40],
+            [74, 44],
+            [62, 46],
+          ],
+          R.moss,
+        ),
+    );
+    s.part((p) =>
+      p.rect(41, 2, 9, 14, R.iron[1]).rect(42, 2, 3, 14, R.iron[2]).rect(39, 1, 13, 4, R.iron[2]).rect(39, 1, 13, 1, R.iron[3]),
+    );
     s.part((p) => {
       p.ball(38, 33, 27, 22, R.copper);
       for (let y = 44; y < 56; y++) for (let x = 0; x < 76; x++) p.data[y * 76 + x] = 0;
       p.fill((x, y) => {
         const c = p.get(x, y);
         if (!c) return undefined;
-        return Math.abs(x - 38 - (y - 33) * 0.35) < 1 || Math.abs(x - 24 - (33 - y) * 0.5) < 1 || Math.abs(x - 53 + (33 - y) * 0.45) < 1 || y === 24 ? R.copper[1] : undefined;
+        return Math.abs(x - 38 - (y - 33) * 0.35) < 1 ||
+          Math.abs(x - 24 - (33 - y) * 0.5) < 1 ||
+          Math.abs(x - 53 + (33 - y) * 0.45) < 1 ||
+          y === 24
+          ? R.copper[1]
+          : undefined;
       });
       for (const x of [19, 30, 44, 56]) p.rect(x, 27, 2, 2, R.copper[4]).rect(x, 28, 2, 1, R.copper[3]);
       p.rect(11, 41, 54, 4, R.iron[2]).rect(11, 41, 54, 1, R.iron[3]).rect(11, 44, 54, 1, R.iron[1]);
@@ -71,34 +153,145 @@ export const bosses: Record<string, Surface> = {
   }),
   /** Old Lampjaw: the light at the end of the flooded corridor. */
   lampjaw: sprite(72, 60, (s) => {
-    s.part((p) => p.poly([[56, 34], [71, 20], [68, 36], [71, 52]], R.teal).poly([[28, 18], [44, 6], [50, 24]], R.teal));
+    s.part((p) =>
+      p
+        .poly(
+          [
+            [56, 34],
+            [71, 20],
+            [68, 36],
+            [71, 52],
+          ],
+          R.teal,
+        )
+        .poly(
+          [
+            [28, 18],
+            [44, 6],
+            [50, 24],
+          ],
+          R.teal,
+        ),
+    );
     s.part((p) => {
       p.ball(34, 36, 27, 21, R.teal);
       p.fill((x, y) => (p.get(x, y) && (x * 7 + y * 13) % 41 === 0 && x > 34 ? R.teal[3] : undefined));
     });
     s.part((p) => p.ball(48, 42, 7, 4, R.teal).line(45, 42, 52, 43, R.teal[1]).line(45, 44, 51, 45, R.teal[1]));
-    s.poly([[8, 38], [22, 33], [40, 38], [38, 50], [24, 54], [12, 49]], R.red[0]).poly([[14, 47], [30, 46], [34, 51], [22, 53]], R.red[2]);
-    for (const [x, y, t] of [[10, 38, 5], [15, 36, 7], [21, 34, 6], [27, 35, 8], [33, 36, 5]] as const) s.poly([[x, y], [x + 4, y], [x + 2, y + t]], WHITE);
-    for (const [x, y, t] of [[13, 50, 5], [19, 53, 7], [26, 54, 6], [32, 52, 5]] as const) s.poly([[x, y], [x + 4, y], [x + 2, y - t]], R.cream[3]);
+    s.poly(
+      [
+        [8, 38],
+        [22, 33],
+        [40, 38],
+        [38, 50],
+        [24, 54],
+        [12, 49],
+      ],
+      R.red[0],
+    ).poly(
+      [
+        [14, 47],
+        [30, 46],
+        [34, 51],
+        [22, 53],
+      ],
+      R.red[2],
+    );
+    for (const [x, y, t] of [
+      [10, 38, 5],
+      [15, 36, 7],
+      [21, 34, 6],
+      [27, 35, 8],
+      [33, 36, 5],
+    ] as const)
+      s.poly(
+        [
+          [x, y],
+          [x + 4, y],
+          [x + 2, y + t],
+        ],
+        WHITE,
+      );
+    for (const [x, y, t] of [
+      [13, 50, 5],
+      [19, 53, 7],
+      [26, 54, 6],
+      [32, 52, 5],
+    ] as const)
+      s.poly(
+        [
+          [x, y],
+          [x + 4, y],
+          [x + 2, y - t],
+        ],
+        R.cream[3],
+      );
     s.part((p) => p.ball(26, 25, 6, 6, R.cream));
-    s.rect(23, 24, 4, 5, INK).rect(23, 24, 2, 2, WHITE).poly([[18, 18], [33, 22], [33, 24], [19, 21]], R.teal[0]);
+    s.rect(23, 24, 4, 5, INK)
+      .rect(23, 24, 2, 2, WHITE)
+      .poly(
+        [
+          [18, 18],
+          [33, 22],
+          [33, 24],
+          [19, 21],
+        ],
+        R.teal[0],
+      );
     s.part((p) => p.line(30, 16, 24, 5, R.teal[2], 2).line(24, 5, 12, 3, R.teal[2], 2).line(12, 3, 7, 8, R.teal[2], 2));
     s.part((p) => p.ball(7, 13, 5.5, 5.5, R.gold).ball(6, 12, 3, 3, flat(R.gold[4])));
   }),
   /** The Hush: what took the voices out of the bells. */
   hush: sprite(68, 68, (s) => {
     s.part((p) => {
-      p.line(27, 17, 16, 9, R.bone[2], 2).line(16, 9, 9, 10, R.bone[2], 2).line(16, 9, 14, 1, R.bone[2], 2).line(21, 12, 22, 3, R.bone[2], 2).line(9, 10, 5, 4, R.bone[3], 1);
+      p.line(27, 17, 16, 9, R.bone[2], 2)
+        .line(16, 9, 9, 10, R.bone[2], 2)
+        .line(16, 9, 14, 1, R.bone[2], 2)
+        .line(21, 12, 22, 3, R.bone[2], 2)
+        .line(9, 10, 5, 4, R.bone[3], 1);
       p.mirror();
     });
     s.part((p) => {
-      p.poly([[34, 12], [56, 24], [64, 48], [66, 67], [58, 61], [52, 67], [44, 61], [34, 67], [24, 61], [16, 67], [10, 61], [2, 67], [4, 48], [12, 24]], R.night[1]);
+      p.poly(
+        [
+          [34, 12],
+          [56, 24],
+          [64, 48],
+          [66, 67],
+          [58, 61],
+          [52, 67],
+          [44, 61],
+          [34, 67],
+          [24, 61],
+          [16, 67],
+          [10, 61],
+          [2, 67],
+          [4, 48],
+          [12, 24],
+        ],
+        R.night[1],
+      );
       p.ball(34, 30, 24, 20, [...R.night] as unknown as Ramp);
       for (const x of [12, 20, 28]) p.line(x, 40, x - 5, 62, R.night[3]).line(67 - x, 40, 72 - x, 62, R.night[0]);
-      for (const [x, y] of [[14, 36], [22, 46], [50, 40], [45, 52], [56, 52], [30, 56]] as const) p.set(x, y, R.ice[3]);
+      for (const [x, y] of [
+        [14, 36],
+        [22, 46],
+        [50, 40],
+        [45, 52],
+        [56, 52],
+        [30, 56],
+      ] as const)
+        p.set(x, y, R.ice[3]);
     });
     s.part((p) => {
-      p.ball(34, 27, 11, 14, R.bone).poly([[29, 38], [39, 38], [34, 46]], R.bone[2]);
+      p.ball(34, 27, 11, 14, R.bone).poly(
+        [
+          [29, 38],
+          [39, 38],
+          [34, 46],
+        ],
+        R.bone[2],
+      );
     });
     s.ball(29.5, 27, 3, 4.5, flat(INK)).ball(38.5, 27, 3, 4.5, flat(INK));
     embers(s, 29, 27, 9, R.ice[2], 2, 1);
@@ -113,12 +306,21 @@ export const bosses: Record<string, Surface> = {
 export const pets: Record<string, Surface> = {
   /** Small ones that decide to come along. */
   'pet-sprout': sprite(14, 16, (s) => {
-    s.part((p) => p.line(7, 6, 4, 2, R.leaf[2]).line(7, 6, 10, 2, R.leaf[2]).ball(3.5, 2.5, 2.4, 1.6, R.leaf).ball(10.5, 2.5, 2.4, 1.6, R.leaf));
-    s.ball(7, 10.5, 5, 4.5, R.cream).fill((x, y) => (y > 5 && y < 9 && s.get(x, y) && x > 1 && x < 13 ? mix(s.get(x, y), R.violet[2], 0.6) : undefined));
+    s.part((p) =>
+      p.line(7, 6, 4, 2, R.leaf[2]).line(7, 6, 10, 2, R.leaf[2]).ball(3.5, 2.5, 2.4, 1.6, R.leaf).ball(10.5, 2.5, 2.4, 1.6, R.leaf),
+    );
+    s.ball(7, 10.5, 5, 4.5, R.cream).fill((x, y) =>
+      y > 5 && y < 9 && s.get(x, y) && x > 1 && x < 13 ? mix(s.get(x, y), R.violet[2], 0.6) : undefined,
+    );
     eyes(s, 4, 9, 4, 2, 1);
   }),
   'pet-spinner': sprite(16, 12, (s) => {
-    s.line(4, 7, 1, 3, R.night[3]).line(1, 3, 0, 10, R.night[3]).line(11, 7, 14, 3, R.night[3]).line(14, 3, 15, 10, R.night[3]).line(5, 9, 3, 11, R.night[3]).line(10, 9, 12, 11, R.night[3]);
+    s.line(4, 7, 1, 3, R.night[3])
+      .line(1, 3, 0, 10, R.night[3])
+      .line(11, 7, 14, 3, R.night[3])
+      .line(14, 3, 15, 10, R.night[3])
+      .line(5, 9, 3, 11, R.night[3])
+      .line(10, 9, 12, 11, R.night[3]);
     s.ball(8, 7, 4.5, 4.5, R.violet);
     eyes(s, 5, 6, 4, 2, 1);
   }),
@@ -127,23 +329,70 @@ export const pets: Record<string, Surface> = {
     s.ball(3, 8, 2.6, 2.4, R.moss).set(2, 7, INK).rect(5, 11, 2, 2, R.moss[2]).rect(11, 11, 2, 2, R.moss[2]);
   }),
   'pet-lantern': sprite(16, 14, (s) => {
-    s.part((p) => p.ball(8, 9, 5, 4, R.teal).poly([[12, 9], [15, 5], [15, 13]], R.teal));
+    s.part((p) =>
+      p.ball(8, 9, 5, 4, R.teal).poly(
+        [
+          [12, 9],
+          [15, 5],
+          [15, 13],
+        ],
+        R.teal,
+      ),
+    );
     s.line(7, 5, 4, 1, R.teal[2]).rect(2, 1, 2, 2, R.gold[4]).rect(4, 11, 4, 1, WHITE);
     s.rect(6, 7, 1, 2, INK);
   }),
   'pet-owlet': sprite(14, 15, (s) => {
-    s.part((p) => p.ball(7, 8, 5.5, 6, R.night).poly([[2, 5], [2, 0], [6, 3]], R.night[3]).poly([[12, 5], [12, 0], [8, 3]], R.night[3]));
-    s.ball(4.7, 6.5, 2, 2, flat(R.ice[3])).ball(9.3, 6.5, 2, 2, flat(R.ice[3])).rect(4, 6, 1, 1, INK).rect(9, 6, 1, 1, INK).rect(6, 8, 2, 1, R.gold[3]);
+    s.part((p) =>
+      p
+        .ball(7, 8, 5.5, 6, R.night)
+        .poly(
+          [
+            [2, 5],
+            [2, 0],
+            [6, 3],
+          ],
+          R.night[3],
+        )
+        .poly(
+          [
+            [12, 5],
+            [12, 0],
+            [8, 3],
+          ],
+          R.night[3],
+        ),
+    );
+    s.ball(4.7, 6.5, 2, 2, flat(R.ice[3]))
+      .ball(9.3, 6.5, 2, 2, flat(R.ice[3]))
+      .rect(4, 6, 1, 1, INK)
+      .rect(9, 6, 1, 1, INK)
+      .rect(6, 8, 2, 1, R.gold[3]);
     s.rect(5, 11, 1, 1, R.night[3]).rect(8, 11, 1, 1, R.night[3]);
   }),
   'pet-beaver': sprite(18, 15, (s) => {
     s.part((p) => p.ball(3, 11, 3.2, 2, R.hair).line(1, 11, 5, 11, R.hair[1]));
     s.part((p) => p.ball(10, 8.5, 5.5, 6, R.wood).ball(6, 3.5, 1.6, 1.6, R.wood).ball(14, 3.5, 1.6, 1.6, R.wood));
     s.ball(10, 9.5, 3.2, 2.6, R.wood.map((_, i) => R.cream[Math.max(1, i - 1)]) as unknown as Ramp);
-    s.rect(7, 6, 1, 2, INK).rect(12, 6, 1, 2, INK).rect(9, 8, 2, 1, INK).rect(9, 10, 2, 2, WHITE).rect(6, 14, 2, 1, R.wood[1]).rect(12, 14, 2, 1, R.wood[1]);
+    s.rect(7, 6, 1, 2, INK)
+      .rect(12, 6, 1, 2, INK)
+      .rect(9, 8, 2, 1, INK)
+      .rect(9, 10, 2, 2, WHITE)
+      .rect(6, 14, 2, 1, R.wood[1])
+      .rect(12, 14, 2, 1, R.wood[1]);
   }),
   'pet-pebble': sprite(14, 12, (s) => {
-    s.poly([[2, 5], [5, 1], [10, 1], [13, 6], [11, 11], [3, 11]], R.stone);
+    s.poly(
+      [
+        [2, 5],
+        [5, 1],
+        [10, 1],
+        [13, 6],
+        [11, 11],
+        [3, 11],
+      ],
+      R.stone,
+    );
     s.rect(4, 5, 6, 3, R.stone[0]);
     embers(s, 5, 6, 3, R.gold[3], 1, 1);
   }),

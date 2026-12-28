@@ -1,7 +1,16 @@
 import { FITTING_MAX, FITTING_STEP, FITTINGS, type FittingId } from '../content/items.ts';
 import { materialId } from '../content/materials.ts';
 import { QUESTS, type Quest } from '../content/quests.ts';
-import { BUILDINGS, type Building, FESTIVAL_PERKS, GROWTH, LANTERN_PRICE, MILESTONES, WORK_MATERIALS, WORK_PRICE } from '../content/village.ts';
+import {
+  BUILDINGS,
+  type Building,
+  FESTIVAL_PERKS,
+  GROWTH,
+  LANTERN_PRICE,
+  MILESTONES,
+  WORK_MATERIALS,
+  WORK_PRICE,
+} from '../content/village.ts';
 import type { Game } from '../game.ts';
 import { earn, has, store, take } from './growth.ts';
 import { lootChest } from './loot.ts';

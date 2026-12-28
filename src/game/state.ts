@@ -93,13 +93,38 @@ export interface State {
   wisp: { next: number; left: number };
   bounty: { field: number; need: number; have: number } | null;
   quest: number;
-  counts: { kills: number; deaths: number; crafted: number; gathered: number; cooked: number; wisps: number; blocks: number; bounties: number; festivals: number; weak: number; cut: number };
+  counts: {
+    kills: number;
+    deaths: number;
+    crafted: number;
+    gathered: number;
+    cooked: number;
+    wisps: number;
+    blocks: number;
+    bounties: number;
+    festivals: number;
+    weak: number;
+    cut: number;
+  };
   options: { salvage: number; repeat: boolean };
 }
 
-export const newAct = (): Act => ({ phase: 'walk', left: 1, total: 1, step: 0, met: 0, foe: null, swing: 0, shield: 0, pause: 0, chew: 0, blows: 0 });
+export const newAct = (): Act => ({
+  phase: 'walk',
+  left: 1,
+  total: 1,
+  step: 0,
+  met: 0,
+  foe: null,
+  swing: 0,
+  shield: 0,
+  pause: 0,
+  chew: 0,
+  blows: 0,
+});
 
-const record = <K extends string, V>(keys: readonly K[], value: (k: K) => V): Record<K, V> => Object.fromEntries(keys.map((k) => [k, value(k)])) as Record<K, V>;
+const record = <K extends string, V>(keys: readonly K[], value: (k: K) => V): Record<K, V> =>
+  Object.fromEntries(keys.map((k) => [k, value(k)])) as Record<K, V>;
 
 export function newState(seed = 1): State {
   const start: Task = { kind: 'field', field: 0 };
@@ -111,7 +136,10 @@ export function newState(seed = 1): State {
     gold: 0,
     xp: record(SKILL_IDS, () => 0),
     hp: 30,
-    gear: { weapon: { id: 1, kind: 'sword', level: 1, rarity: 0, stats: {} }, tunic: { id: 2, kind: 'tunic', level: 1, rarity: 0, stats: {} } },
+    gear: {
+      weapon: { id: 1, kind: 'sword', level: 1, rarity: 0, stats: {} },
+      tunic: { id: 2, kind: 'tunic', level: 1, rarity: 0, stats: {} },
+    },
     bag: [],
     nextItem: 3,
     stance: 'even',

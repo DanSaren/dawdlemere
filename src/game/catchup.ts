@@ -22,7 +22,13 @@ export const offlineLimit = (g: Game): number => (g.state.perks.includes('wicks'
 export function catchUp(g: Game, seconds: number, slice?: (done: number) => void): Report {
   const { state } = g;
   const time = Math.min(seconds, offlineLimit(g));
-  const before = { earned: state.earned, kills: state.counts.kills, deaths: state.counts.deaths, levels: { ...g.derived.levels }, bank: { ...state.bank } };
+  const before = {
+    earned: state.earned,
+    kills: state.counts.kills,
+    deaths: state.counts.deaths,
+    levels: { ...g.derived.levels },
+    bank: { ...state.bank },
+  };
   const report: Report = { seconds: time, gold: 0, kills: 0, deaths: 0, levels: {}, materials: {}, items: 0, notable: [] };
   const off = g.on((e) => {
     if (e.type === 'item' && !e.melted) report.items++;

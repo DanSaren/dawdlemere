@@ -1,5 +1,17 @@
 import { between, chance, pick, random, weighted } from '../../core/rng.ts';
-import { type Item, KIND, KINDS, type Kind, RARITY_BARS, type Rarity, STAT_IDS, STATS, type Stats, type Unique, UNIQUES } from '../content/items.ts';
+import {
+  type Item,
+  KIND,
+  KINDS,
+  type Kind,
+  RARITY_BARS,
+  type Rarity,
+  STAT_IDS,
+  STATS,
+  type Stats,
+  UNIQUES,
+  type Unique,
+} from '../content/items.ts';
 import { materialId } from '../content/materials.ts';
 import { REGIONS } from '../content/world.ts';
 import { itemWorth } from '../derive.ts';
@@ -34,10 +46,14 @@ export function makeUnique(g: Game, id: string): Item {
 
 export function rollRarity(g: Game, weights: readonly number[]): Rarity {
   const luck = 1 + g.derived.stats.luck;
-  return weighted(g.state, weights.map((w, i) => w * luck ** i)) as Rarity;
+  return weighted(
+    g.state,
+    weights.map((w, i) => w * luck ** i),
+  ) as Rarity;
 }
 
-export const melt = (g: Game, item: Item): void => store(g, materialId('bar', Math.min(4, Math.floor((item.level - 1) / 3))), RARITY_BARS[item.rarity]);
+export const melt = (g: Game, item: Item): void =>
+  store(g, materialId('bar', Math.min(4, Math.floor((item.level - 1) / 3))), RARITY_BARS[item.rarity]);
 
 /** Puts a piece in the bag, or makes room by melting the least useful one. */
 export function stow(g: Game, item: Item, from: Source): void {
@@ -74,14 +90,16 @@ export function lootFoe(g: Game, field: number, boss: boolean): void {
   const odds = (id: string): number => ((UNIQUES[id] as Unique).boss ? (boss ? 1 / 9 : 0) : boss ? 1 / 14 : 1 / 900) * luck;
   // A storied piece turns up only while you do not have it with you.
   const held = (id: string): boolean => state.bag.some((i) => i.unique === id) || Object.values(state.gear).some((i) => i.unique === id);
-  for (const id of Object.keys(UNIQUES)) if ((UNIQUES[id] as Unique).region === region && !held(id) && chance(state, odds(id))) stow(g, makeUnique(g, id), 'foe');
+  for (const id of Object.keys(UNIQUES))
+    if ((UNIQUES[id] as Unique).region === region && !held(id) && chance(state, odds(id))) stow(g, makeUnique(g, id), 'foe');
   if (boss) {
     stow(g, makeItem(g, pick(state, KINDS), field + 1, rollRarity(g, FROM_CHEST)), 'chest');
     stow(g, makeItem(g, pick(state, KINDS), field + 2, rollRarity(g, FROM_CHEST)), 'chest');
   } else if (chance(state, 0.075 * luck)) stow(g, makeItem(g, pick(state, KINDS), field + 1, rollRarity(g, FROM_FOE)), 'foe');
 }
 
-export const lootChest = (g: Game, level: number, from: Source): void => stow(g, makeItem(g, pick(g.state, KINDS), level, rollRarity(g, FROM_CHEST)), from);
+export const lootChest = (g: Game, level: number, from: Source): void =>
+  stow(g, makeItem(g, pick(g.state, KINDS), level, rollRarity(g, FROM_CHEST)), from);
 
 /** What a smith can hope for: the further beyond the metal's level, the finer. */
 export function forgeOdds(ahead: number): readonly number[] {

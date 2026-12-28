@@ -1,0 +1,393 @@
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  padding-top: 2px;
+}
+.heading h2 {
+  flex: 1;
+}
+.note {
+  color: var(--quiet);
+  font-size: 18px;
+}
+.strip {
+  display: flex;
+  gap: 2px;
+}
+.strip button {
+  flex: 1;
+  padding-inline: 0;
+  white-space: nowrap;
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* ---- Rows: a picture, some words, a button */
+
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 64px;
+  padding: 0 2px;
+  border: 8px solid transparent;
+  border-image: url("../assets/frames/card.png") 8 fill;
+}
+.row.closed {
+  color: var(--faint);
+}
+.row.here {
+  border-image-source: url("../assets/frames/button-off.png");
+}
+.row b .icon {
+  vertical-align: -2px;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.grow > .faint {
+  display: block;
+}
+.plate {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  min-height: 48px;
+}
+.plate.big {
+  width: 80px;
+}
+.count {
+  position: absolute;
+  right: 0;
+  bottom: -4px;
+  text-shadow:
+    2px 0 var(--ink),
+    -2px 0 var(--ink),
+    0 2px var(--ink),
+    0 -2px var(--ink);
+}
+.cost {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  margin-left: 8px;
+  color: var(--quiet);
+  font-size: 18px;
+}
+button .cost {
+  margin: 0;
+  color: inherit;
+}
+.cost.short {
+  color: var(--bad);
+}
+.buy {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: center;
+  min-width: 84px;
+}
+
+.danger {
+  color: var(--good);
+}
+.danger.d1 {
+  color: var(--gold);
+}
+.danger.d2 {
+  color: var(--r4);
+}
+.danger.d3 {
+  color: var(--bad);
+}
+
+/* ---- World */
+
+.regions {
+  display: flex;
+  gap: 2px;
+}
+.regions button {
+  flex: 1;
+  height: 46px;
+}
+.dungeon {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 2px;
+  border: 8px solid transparent;
+  border-image: url("../assets/frames/inset.png") 8 fill;
+}
+.portrait {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  justify-content: center;
+  width: 132px;
+  height: 118px;
+  overflow: hidden;
+}
+.dungeon .title {
+  font:
+    28px / 1 Title,
+    Georgia,
+    serif;
+  color: var(--gold);
+}
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+}
+.check small {
+  color: var(--faint);
+}
+input[type="checkbox"] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--gold);
+}
+
+/* ---- Hero */
+
+.gear {
+  display: flex;
+  gap: 12px;
+}
+.doll {
+  display: grid;
+  flex: none;
+  grid-template-areas:
+    ". hood amulet"
+    "weapon tunic shield"
+    ". boots ring";
+  gap: 4px;
+  align-content: center;
+}
+.at-weapon {
+  grid-area: weapon;
+}
+.at-shield {
+  grid-area: shield;
+}
+.at-hood {
+  grid-area: hood;
+}
+.at-tunic {
+  grid-area: tunic;
+}
+.at-boots {
+  grid-area: boots;
+}
+.at-ring {
+  grid-area: ring;
+}
+.at-amulet {
+  grid-area: amulet;
+}
+.stats {
+  flex: 1;
+}
+.stat {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  padding: 1px 0;
+  color: var(--faint);
+}
+.stat > :last-child {
+  color: var(--text);
+}
+.stat > .good {
+  color: var(--good);
+}
+.stat > .bad {
+  color: var(--bad);
+}
+.stat > .gold-count {
+  color: var(--gold);
+}
+.stats.single .stat {
+  border-bottom: 2px solid rgb(28 23 38 / 45%);
+}
+.bag {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 48px);
+  gap: 4px;
+  justify-content: space-between;
+}
+.bag .empty {
+  opacity: 0.45;
+}
+.detail {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.detail .grow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.detail .buttons {
+  flex-direction: column;
+}
+.pips {
+  display: flex;
+  gap: 3px;
+  margin-top: 4px;
+}
+.pips > i {
+  flex: 1;
+  height: 8px;
+  background: var(--ink);
+}
+.pips > i > i {
+  display: block;
+  height: 100%;
+  background: var(--metal);
+}
+.m1 {
+  --metal: #e8a450;
+}
+.m2 {
+  --metal: #b3c0cc;
+}
+.m3 {
+  --metal: #62aee0;
+}
+.m4 {
+  --metal: #5ab8a0;
+}
+.m5 {
+  --metal: #f3cd4c;
+}
+
+/* ---- Work */
+
+.skills {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.skills .skill {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 6px;
+  align-items: center;
+  justify-items: center;
+  padding: 0;
+  border-image-source: url("../assets/frames/inset.png");
+}
+.skill:hover {
+  border-image-source: url("../assets/frames/card.png");
+}
+.skill.on {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+}
+.skill .level {
+  font-size: 28px;
+}
+.skill .bar {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+.forge {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 2px;
+}
+.forge .slot {
+  width: 100%;
+}
+
+/* ---- Village */
+
+.improve {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  align-items: center;
+  width: 100%;
+  margin-top: 2px;
+  padding: 0 2px;
+  font-size: 18px;
+}
+.improve > :first-child {
+  flex: 1 0 auto;
+  text-align: left;
+}
+
+/* ---- Book */
+
+.entries {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+.entry {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 0 4px;
+  border: 8px solid transparent;
+  border-image: url("../assets/frames/inset.png") 8 fill;
+}
+.stars {
+  display: flex;
+  margin: 0 -8px;
+}
+.stars .icon {
+  margin: 0 -2px;
+  transform: scale(0.75);
+}
+
+/* ---- Settings */
+
+.field {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.field input,
+.field select {
+  flex: 0 1 200px;
+  min-width: 0;
+}
+input[type="range"] {
+  accent-color: var(--gold);
+}
+select,
+textarea {
+  padding: 2px 6px;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: #2a1c20;
+}
+textarea {
+  width: 100%;
+  resize: vertical;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.check.tall {
+  align-items: flex-start;
+}

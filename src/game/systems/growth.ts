@@ -1,6 +1,5 @@
-import { MAX_LEVEL, type SkillId } from '../content/skills.ts';
+import { levelAt, MAX_LEVEL, type SkillId } from '../content/skills.ts';
 import type { Game } from '../game.ts';
-import { levelAt } from '../content/skills.ts';
 
 export function earn(g: Game, gold: number): void {
   g.state.gold += gold;

@@ -15,13 +15,43 @@ export interface Ability {
 }
 
 export const ABILITIES: Readonly<Record<AbilityId, Ability>> = {
-  shield: { name: 'Raise Shield', icon: 'skill-guard', cooldown: 5, power: 0, text: 'Stops everything for a second. Block a heavy blow and the attacker staggers.' },
+  shield: {
+    name: 'Raise Shield',
+    icon: 'skill-guard',
+    cooldown: 5,
+    power: 0,
+    text: 'Stops everything for a second. Block a heavy blow and the attacker staggers.',
+  },
   spin: { name: 'Spin Cut', icon: 'skill-spin', cooldown: 9, power: 3, text: 'A full turn with the blade out.' },
   bomb: { name: 'Bombs', icon: 'bomb', cooldown: 16, power: 5.5, text: 'Light, throw, regret nothing.', opens: 'Breaks cracked boulders' },
   bow: { name: 'Yew Bow', icon: 'bow', cooldown: 13, power: 4.5, text: 'Finds eyes.', opens: 'Hits far targets' },
-  grapnel: { name: 'Grapnel', icon: 'grapnel', cooldown: 18, power: 3.5, stun: 1.5, text: 'Pulls you there, or it here. Leaves the target dizzy.', opens: 'Crosses gaps from post to post' },
-  lamp: { name: 'Hearth Lamp', icon: 'lamp', cooldown: 22, power: 1, burn: 9, text: 'Sets things alight for eight seconds.', opens: 'Burns away brambles' },
-  handbell: { name: 'Hand Bell', icon: 'handbell', cooldown: 34, power: 2, stun: 4, text: 'One clear note. Everything stops to listen.', opens: 'Wakes bell stones' },
+  grapnel: {
+    name: 'Grapnel',
+    icon: 'grapnel',
+    cooldown: 18,
+    power: 3.5,
+    stun: 1.5,
+    text: 'Pulls you there, or it here. Leaves the target dizzy.',
+    opens: 'Crosses gaps from post to post',
+  },
+  lamp: {
+    name: 'Hearth Lamp',
+    icon: 'lamp',
+    cooldown: 22,
+    power: 1,
+    burn: 9,
+    text: 'Sets things alight for eight seconds.',
+    opens: 'Burns away brambles',
+  },
+  handbell: {
+    name: 'Hand Bell',
+    icon: 'handbell',
+    cooldown: 34,
+    power: 2,
+    stun: 4,
+    text: 'One clear note. Everything stops to listen.',
+    opens: 'Wakes bell stones',
+  },
 };
 
 export const SPIN_LEVEL = 5;

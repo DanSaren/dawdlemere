@@ -1,4 +1,4 @@
-import { deflateSync, crc32 } from 'node:zlib';
+import { crc32, deflateSync } from 'node:zlib';
 
 function chunk(type: string, body: Uint8Array): Buffer {
   const out = Buffer.alloc(body.length + 12);

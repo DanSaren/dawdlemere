@@ -1,8 +1,8 @@
+import { whole } from '../core/rng.ts';
 import { ABILITIES, type AbilityId } from './content/abilities.ts';
 import { type Item, KIND, type Slot } from './content/items.ts';
-import { TIER_LEVEL } from './content/materials.ts';
-import { JOBS } from './content/materials.ts';
-import { DUNGEON, FIELDS, type Field, FIELDS_PER_REGION, REGIONS, regionOf } from './content/world.ts';
+import { JOBS, TIER_LEVEL } from './content/materials.ts';
+import { DUNGEON, FIELDS, FIELDS_PER_REGION, type Field, REGIONS, regionOf } from './content/world.ts';
 import { type Derived, derive } from './derive.ts';
 import type { GameEvent, Listener } from './events.ts';
 import { type BuffId, newAct, type State, type Task } from './state.ts';
@@ -11,7 +11,6 @@ import { drift } from './systems/finds.ts';
 import { earn } from './systems/growth.ts';
 import { lootChest, melt } from './systems/loot.ts';
 import { missing, work, workTime } from './systems/work.ts';
-import { whole } from '../core/rng.ts';
 
 /** The game moves in steps of a tenth of a second, whether it is being watched or catching up. */
 export const TICK = 0.1;

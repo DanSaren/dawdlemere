@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { short, span } from '../src/core/format.ts';
 import { random, weighted } from '../src/core/rng.ts';
+import { catchUp } from '../src/game/catchup.ts';
 import { ABILITIES } from '../src/game/content/abilities.ts';
 import { KIND, UNIQUES } from '../src/game/content/items.ts';
 import { JOBS, materialId } from '../src/game/content/materials.ts';
@@ -9,7 +10,6 @@ import { QUESTS } from '../src/game/content/quests.ts';
 import { LEVEL_XP, levelAt } from '../src/game/content/skills.ts';
 import { BUILDINGS } from '../src/game/content/village.ts';
 import { DUNGEON, FIELDS, REGIONS } from '../src/game/content/world.ts';
-import { catchUp } from '../src/game/catchup.ts';
 import { curioStars, itemWorth } from '../src/game/derive.ts';
 import type { GameEvent } from '../src/game/events.ts';
 import { Game } from '../src/game/game.ts';
@@ -17,7 +17,17 @@ import { BAG_SIZE, newState } from '../src/game/state.ts';
 import { meet, useAbility } from '../src/game/systems/combat.ts';
 import { catchWisp, openSecret } from '../src/game/systems/finds.ts';
 import { makeItem, makeUnique, stow } from '../src/game/systems/loot.ts';
-import { affordable, buildingPrice, buyBuilding, buyFitting, buyPerk, buyWork, claimQuest, holdFestival, lanternsWaiting } from '../src/game/systems/trade.ts';
+import {
+  affordable,
+  buildingPrice,
+  buyBuilding,
+  buyFitting,
+  buyPerk,
+  buyWork,
+  claimQuest,
+  holdFestival,
+  lanternsWaiting,
+} from '../src/game/systems/trade.ts';
 
 const game = (seed = 7): Game => new Game(newState(seed));
 const run = (g: Game, seconds: number): void => {
@@ -41,7 +51,10 @@ const champion = (): Game => {
 };
 
 test('numbers read well', () => {
-  assert.deepEqual([0, 7.94, 999, 1000, 12345, 999999, 1.5e6, 2.349e9].map((n) => short(n)), ['0', '7', '999', '1.00K', '12.3K', '1.00M', '1.50M', '2.34B']);
+  assert.deepEqual(
+    [0, 7.94, 999, 1000, 12345, 999999, 1.5e6, 2.349e9].map((n) => short(n)),
+    ['0', '7', '999', '1.00K', '12.3K', '1.00M', '1.50M', '2.34B'],
+  );
   assert.equal(short(7.94, 1), '7.9');
   assert.deepEqual([4, 75, 4000, 90000].map(span), ['4s', '1m 15s', '1h 6m', '1d 1h']);
 });

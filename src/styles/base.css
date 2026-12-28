@@ -1,0 +1,195 @@
+@font-face {
+  font-family: Jersey;
+  src: url("../assets/fonts/Jersey10.woff2") format("woff2");
+  font-display: block;
+}
+@font-face {
+  font-family: Title;
+  src: url("../assets/fonts/DawdlemereTitle.woff2") format("woff2");
+  font-display: block;
+}
+
+:root {
+  color-scheme: dark;
+  --ink: #1c1726;
+  --back: #17131c;
+  --text: #f4e8c8;
+  --faint: #b99f7e;
+  --quiet: #d6b07a;
+  --gold: #f3cd4c;
+  --good: #9bcf60;
+  --bad: #f08a6c;
+  --r0: #dcd0b6;
+  --r1: #8fd06a;
+  --r2: #74bdf5;
+  --r3: #cf9bf2;
+  --r4: #f7a94a;
+}
+
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+body {
+  overflow: hidden;
+  background: var(--back);
+  color: var(--text);
+  font:
+    20px / 1.1 Jersey,
+    "Trebuchet MS",
+    sans-serif;
+  -webkit-font-smoothing: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+h1,
+h2 {
+  margin: 0;
+  font:
+    30px / 1 Title,
+    Georgia,
+    serif;
+  color: var(--gold);
+}
+h1 {
+  font-size: 42px;
+}
+p {
+  margin: 0;
+}
+b {
+  font-weight: 400;
+}
+small {
+  display: block;
+  font-size: 18px;
+  color: var(--faint);
+}
+a {
+  color: var(--r2);
+}
+.faint {
+  color: var(--faint);
+  font-size: 18px;
+}
+.good {
+  color: var(--good);
+}
+.bad {
+  color: var(--bad);
+}
+.quote {
+  color: var(--quiet);
+}
+.r0 {
+  color: var(--r0);
+}
+.r1 {
+  color: var(--r1);
+}
+.r2 {
+  color: var(--r2);
+}
+.r3 {
+  color: var(--r3);
+}
+.r4 {
+  color: var(--r4);
+}
+
+button,
+select,
+textarea,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  padding: 1px 6px 3px;
+  border: 8px solid transparent;
+  border-image: url("../assets/frames/button.png") 8 fill;
+  background: none;
+  color: var(--text);
+  line-height: 1;
+  cursor: pointer;
+}
+button:hover {
+  border-image-source: url("../assets/frames/button-hot.png");
+}
+button:active {
+  transform: translateY(2px);
+}
+button:disabled {
+  border-image-source: url("../assets/frames/button-off.png");
+  color: var(--faint);
+  cursor: default;
+  transform: none;
+}
+button.gold {
+  border-image-source: url("../assets/frames/gold.png");
+  color: var(--ink);
+}
+button.gold:hover {
+  border-image-source: url("../assets/frames/gold-hot.png");
+}
+button.gold:disabled {
+  border-image-source: url("../assets/frames/button-off.png");
+  color: var(--faint);
+}
+button.wide {
+  width: 100%;
+}
+button.go {
+  min-width: 68px;
+}
+button.on:not(.slot, .skill) {
+  border-image-source: url("../assets/frames/inset.png");
+  color: var(--gold);
+}
+button:has(> .icon) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+
+.icon {
+  display: inline-block;
+  flex: none;
+  background-image: var(--atlas);
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+/* Something not met yet shows only its shape. */
+.icon.unknown {
+  filter: brightness(0) opacity(0.55);
+}
+.icon.ghost {
+  filter: grayscale(1) opacity(0.28);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #7a4f37 transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+  }
+}

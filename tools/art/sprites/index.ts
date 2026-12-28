@@ -7,4 +7,14 @@ import { monsters } from './monsters.ts';
 import { props, signs } from './props.ts';
 import { village } from './village.ts';
 
-export const sprites: Record<string, Surface | Surface[]> = { ...hero, ...monsters, ...bosses, ...pets, ...items, ...village, ...props, ...signs, ...glyphs };
+export const sprites: Record<string, Surface | Surface[]> = {
+  ...hero,
+  ...monsters,
+  ...bosses,
+  ...pets,
+  ...items,
+  ...village,
+  ...props,
+  ...signs,
+  ...glyphs,
+};

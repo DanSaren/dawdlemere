@@ -1,4 +1,4 @@
-import { INK, mix, type Ramp, R, WHITE } from '../palette.ts';
+import { INK, mix, R, type Ramp, WHITE } from '../palette.ts';
 import { Surface } from '../surface.ts';
 
 /** Digits for the numbers that fly off a hit, three by five pixels with an outline. */
@@ -40,9 +40,21 @@ export const glyphs: Record<string, Surface[]> = {
 function frame(face: number, light: number, dark: number, edge: number, notch = 1): Surface {
   const n = 12;
   const s = new Surface(n, n).rect(0, 0, n, n, edge).rect(1, 1, n - 2, n - 2, face);
-  s.rect(1, 1, n - 2, 1, light).rect(1, 1, 1, n - 2, light).rect(1, n - 2, n - 2, 1, dark).rect(n - 2, 1, 1, n - 2, dark);
-  for (const [x, y] of [[0, 0], [n - 1, 0], [0, n - 1], [n - 1, n - 1]] as const) for (let i = 0; i < notch; i++) s.data[y * n + x] = 0;
-  s.set(1, 1, edge).set(n - 2, 1, edge).set(1, n - 2, edge).set(n - 2, n - 2, edge);
+  s.rect(1, 1, n - 2, 1, light)
+    .rect(1, 1, 1, n - 2, light)
+    .rect(1, n - 2, n - 2, 1, dark)
+    .rect(n - 2, 1, 1, n - 2, dark);
+  for (const [x, y] of [
+    [0, 0],
+    [n - 1, 0],
+    [0, n - 1],
+    [n - 1, n - 1],
+  ] as const)
+    for (let i = 0; i < notch; i++) s.data[y * n + x] = 0;
+  s.set(1, 1, edge)
+    .set(n - 2, 1, edge)
+    .set(1, n - 2, edge)
+    .set(n - 2, n - 2, edge);
   return new Surface(n * 2, n * 2).fill((x, y) => s.get(x >> 1, y >> 1));
 }
 const wood = R.wood as Ramp;

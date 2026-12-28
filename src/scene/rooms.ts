@@ -1,6 +1,6 @@
 import raw from '../assets/rooms.json';
-import type { Task } from '../game/state.ts';
 import { DUNGEON } from '../game/content/world.ts';
+import type { Task } from '../game/state.ts';
 import { loadImage } from './atlas.ts';
 
 type Point = [number, number];

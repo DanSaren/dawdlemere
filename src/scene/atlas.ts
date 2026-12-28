@@ -1,5 +1,5 @@
-import atlasUrl from '../assets/atlas.png';
 import index from '../assets/atlas.json';
+import atlasUrl from '../assets/atlas.png';
 
 export type SpriteName = keyof typeof index;
 type Box = readonly [x: number, y: number, w: number, h: number, frames?: number];
@@ -56,7 +56,15 @@ export class Atlas {
     return new Atlas(await loadImage(atlasUrl));
   }
 
-  draw(pen: CanvasRenderingContext2D, name: SpriteName, x: number, y: number, look: Look = {}, source = this.source, box = boxOf(name)): void {
+  draw(
+    pen: CanvasRenderingContext2D,
+    name: SpriteName,
+    x: number,
+    y: number,
+    look: Look = {},
+    source = this.source,
+    box = boxOf(name),
+  ): void {
     const [bx, by, w, h] = box;
     const { frame = 0, flip, tint, squash = 1, turn = 0, alpha = 1 } = look;
     const image = tint ? this.tinted(name, frame, tint) : source;

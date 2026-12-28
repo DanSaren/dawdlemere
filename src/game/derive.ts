@@ -84,7 +84,12 @@ export function derive(state: State): Derived {
   const armour = SLOTS.reduce((sum, slot) => sum + (gear[slot] ? itemGuard(gear[slot] as Item) : 0), 4);
   const haste = (1 + stats.swift) * (state.buffs.hurry ? 2 : 1);
 
-  const village = (1 + totalLevel * 0.01) * (1 + state.lanterns * LANTERN_BONUS) * 1.5 ** bells * (has('fiddlers') ? 1.5 : 1) * (state.buffs.fortune ? 7 : 1);
+  const village =
+    (1 + totalLevel * 0.01) *
+    (1 + state.lanterns * LANTERN_BONUS) *
+    1.5 ** bells *
+    (has('fiddlers') ? 1.5 : 1) *
+    (state.buffs.fortune ? 7 : 1);
   const rates: Record<string, number> = {};
   let rate = 0;
   for (const b of BUILDINGS) {
@@ -103,9 +108,19 @@ export function derive(state: State): Derived {
     stats,
     perks,
     maxHp: Math.round(hearts * HEART * (1 + stats.hearty)),
-    attack: power * (1 + 0.025 * (levels.sword - 1)) * (1 + FITTINGS.edge.per * fittings.edge) * (1 + stats.might) * (stance === 'bold' ? 1.1 : 1),
+    attack:
+      power *
+      (1 + 0.025 * (levels.sword - 1)) *
+      (1 + FITTINGS.edge.per * fittings.edge) *
+      (1 + stats.might) *
+      (stance === 'bold' ? 1.1 : 1),
     swing: (weapon ? (KIND[weapon.kind].swing as number) : 1.2) / haste,
-    guard: armour * (1 + 0.025 * (levels.guard - 1)) * (1 + FITTINGS.padding.per * fittings.padding) * (1 + stats.ward) * (stance === 'wary' ? 1.2 : 1),
+    guard:
+      armour *
+      (1 + 0.025 * (levels.guard - 1)) *
+      (1 + FITTINGS.padding.per * fittings.padding) *
+      (1 + stats.ward) *
+      (stance === 'wary' ? 1.2 : 1),
     crit: Math.min(0.75, 0.05 + stats.keen),
     critPower: perks.has('gamble') ? 3 : 2,
     haste,

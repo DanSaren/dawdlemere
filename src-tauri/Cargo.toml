@@ -1,0 +1,23 @@
+[package]
+name = "dawdlemere"
+version = "0.0.0" # the real version lives in package.json
+description = "An unhurried role-playing game for the corner of your screen"
+license = "MIT"
+repository = "https://github.com/DanSaren/dawdlemere"
+edition = "2021"
+rust-version = "1.80"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+
+# Small and quick to start rather than quick to compile.
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

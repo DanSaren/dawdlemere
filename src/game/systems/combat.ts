@@ -20,7 +20,18 @@ export function meet(g: Game, field: number, boss: boolean): void {
   const inside = g.state.task.kind === 'dungeon';
   const max = foeHp(field) * (boss ? BOSS.hp : monster.hp * (inside ? DUNGEON_HP : 1));
   const { act } = g.state;
-  act.foe = { field, boss, max, hp: max, swing: (boss ? BOSS.pace : monster.pace) * 0.7, blows: 0, windup: 0, stun: 0, burn: 0, burnPower: 0 };
+  act.foe = {
+    field,
+    boss,
+    max,
+    hp: max,
+    swing: (boss ? BOSS.pace : monster.pace) * 0.7,
+    blows: 0,
+    windup: 0,
+    stun: 0,
+    burn: 0,
+    burnPower: 0,
+  };
   act.phase = 'fight';
   act.met++;
   act.swing = Math.min(act.swing, 0.35);
@@ -219,7 +230,9 @@ function fell(g: Game, foe: Foe): void {
   const doubled = state.buffs.bounty ? 2 : 1;
   const inside = state.task.kind === 'dungeon';
 
-  const gold = foeGold(field) * (boss ? BOSS.gold : 1) * between(state, 0.7, 1.3) * (1 + d.stats.greed) * doubled + d.rate * (boss ? 60 : 1.5) * (state.buffs.fortune ? 1 / 7 : 1);
+  const gold =
+    foeGold(field) * (boss ? BOSS.gold : 1) * between(state, 0.7, 1.3) * (1 + d.stats.greed) * doubled +
+    d.rate * (boss ? 60 : 1.5) * (state.buffs.fortune ? 1 / 7 : 1);
   earn(g, gold);
   counts.kills++;
   g.emit({ type: 'slain', field, boss, gold });
