@@ -58,7 +58,7 @@ export const REGIONS: readonly Region[] = [
         name: 'Orchard Walk',
         clear: 12,
         secret: { tool: 'bomb', gives: 'piece', text: 'The boulder by the pond has a crack in it.' },
-        monster: monster('puddling', 'Puddling', [0.9, 0.7, 2.2], {
+        monster: monster('puddling', 'Puddling', [0.9, 0.45, 2.4], {
           name: 'Swallowed Marble',
           text: 'It has seen things. Mostly grass.',
           stat: 'greed',
