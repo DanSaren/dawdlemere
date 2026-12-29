@@ -38,6 +38,13 @@ const SLOPE: readonly Point[] = [
   [1, 0.9],
 ];
 
+/**
+ * Things out in the world wear a thin, coloured line that gives way towards
+ * the light, so that they belong to the ground they stand on. Signs for the
+ * page keep a strong dark one. The flag is set while a sprite is being drawn.
+ */
+let outdoors = false;
+
 /** A small picture and the few brushes everything in the game is drawn with. */
 export class Surface {
   /** Size in units. */
@@ -50,6 +57,7 @@ export class Surface {
   readonly data: Uint32Array;
   /** What has been lit already, as part of something else. */
   private readonly lit: Uint8Array;
+  private readonly soft: boolean;
   /** Draws the same thing again with another number of pixels to a unit. */
   again?: (k: number) => Surface;
 
@@ -61,6 +69,7 @@ export class Surface {
     this.ph = Math.round(h * k);
     this.data = new Uint32Array(this.pw * this.ph);
     this.lit = new Uint8Array(this.pw * this.ph);
+    this.soft = outdoors;
   }
 
   // ---- Pixels
@@ -366,6 +375,7 @@ export class Surface {
    */
   outline(strength = 0.78): this {
     if (this.k === 1) return this.ring((near) => mix(near, INK, strength));
+    if (this.soft) return this.ring((near, lit) => (isSign(near) ? INK : toneAt(placeOf(near)[0], lit ? 1 : 0)));
     this.ring((near, lit) => (isSign(near) ? INK : toneAt(placeOf(near)[0], lit ? 0.5 : 0)));
     for (let i = 1; i < this.k; i++) this.ring((near) => (isSign(near) ? INK : toneAt(placeOf(near)[0], -1)));
     return this;
@@ -383,6 +393,47 @@ export class Surface {
     before.forEach((c, i) => {
       if (!(c & 255) && (this.data[i] as number) & 255) this.lit[i] = 1;
     });
+    return this;
+  }
+
+  /**
+   * Turns the solid ink line of an old drawing into the thin coloured one:
+   * the outer pixel goes, the inner one takes the shade of what it encloses.
+   */
+  soften(): this {
+    if (this.k === 1) return this;
+    const { pw, ph } = this;
+    const before = this.data.slice();
+    const at = (x: number, y: number): Colour => (x < 0 || y < 0 || x >= pw || y >= ph ? CLEAR : (before[y * pw + x] as number));
+    const around = [
+      [0, 1],
+      [1, 0],
+      [-1, 0],
+      [0, -1],
+      [1, 1],
+      [-1, 1],
+      [1, -1],
+      [-1, -1],
+    ] as const;
+    for (let y = 0; y < ph; y++)
+      for (let x = 0; x < pw; x++) {
+        if (at(x, y) !== INK) continue;
+        const open = around.slice(0, 4).some(([dx, dy]) => !(at(x + dx, y + dy) & 255));
+        let near: Colour = CLEAR;
+        let lit = false;
+        for (const reach of [1, 2]) {
+          const i = around.findIndex(([dx, dy]) => {
+            const c = at(x + dx * reach, y + dy * reach);
+            return (c & 255) === 255 && !isSign(c);
+          });
+          if (i < 0) continue;
+          const [dx, dy] = around[i] as readonly [number, number];
+          near = at(x + dx * reach, y + dy * reach);
+          lit = dx + dy > 0;
+          break;
+        }
+        this.data[y * pw + x] = open ? CLEAR : near ? toneAt(placeOf(near)[0], lit ? 0.5 : 0) : INK;
+      }
     return this;
   }
 
@@ -418,11 +469,15 @@ export function trim(s: Surface): Surface {
 /** A new picture: drawn, given room for its outline, outlined and trimmed. */
 export function sprite(w: number, h: number, draw: (s: Surface) => void, outlined = true): Surface {
   const make = (k: number): Surface => {
+    const before = outdoors;
+    outdoors = true;
     const s = new Surface(w, h, k);
     draw(s);
     if (outlined) s.relief();
     const padded = new Surface(w + 2, h + 2, k).stamp(s, 1, 1);
-    return trim(outlined ? padded.outline() : padded);
+    const done = trim(outlined ? padded.outline() : padded);
+    outdoors = before;
+    return done;
   };
   const s = make(FINE);
   s.again = make;
@@ -430,6 +485,15 @@ export function sprite(w: number, h: number, draw: (s: Surface) => void, outline
 }
 
 /** An icon keeps its full square, so that rows of icons line up. */
+/** Paints with the thin, coloured outline of things that stand in the world. */
+export function softly<T>(paint: () => T): T {
+  const before = outdoors;
+  outdoors = true;
+  const done = paint();
+  outdoors = before;
+  return done;
+}
+
 export function icon(draw: (s: Surface) => void, size = 16): Surface {
   const make = (k: number): Surface => {
     const s = new Surface(size, size, k);

@@ -1,5 +1,6 @@
 import type { Surface } from '../surface.ts';
 import { bosses, pets } from './bosses.ts';
+import { clutter, footing, inHand } from './clutter.ts';
 import { elites } from './elites.ts';
 import { glyphs } from './glyphs.ts';
 import { goods } from './goods.ts';
@@ -23,4 +24,7 @@ export const sprites: Record<string, Surface | Surface[]> = {
   ...signs,
   ...newSigns,
   ...glyphs,
+  ...inHand,
+  ...footing,
+  ...Object.fromEntries(Object.entries(clutter).map(([name, s]) => [`prop-${name}`, s])),
 };

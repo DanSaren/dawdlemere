@@ -9,10 +9,13 @@ import { METALS, R, type Ramp, tones } from './palette.ts';
 import { encodePng } from './png.ts';
 import { paintRooms } from './rooms/crew.ts';
 import type { Spots } from './rooms/paint.ts';
+import { SHADES, SUN, scenery } from './rooms/paint.ts';
 import { frames, GLYPHS } from './sprites/glyphs.ts';
 import { sprites } from './sprites/index.ts';
 import { monsters } from './sprites/monsters.ts';
+import { HANDS } from './sprites/poses.ts';
 import { Surface } from './surface.ts';
+import { paintWardrobe } from './wardrobe.ts';
 import { CLOUDS, MAP_H, MAP_W, NAMES, PLACES, paintWorld } from './world.ts';
 
 const ASSETS = new URL('../../src/assets/', import.meta.url);
@@ -43,7 +46,10 @@ export function enlarge(s: Surface, k: number, back = 0x6d8a55ff): Surface {
   return new Surface(s.pw * k, s.ph * k, 1).dots((x, y) => s.at(Math.floor(x / k), Math.floor(y / k)) || back);
 }
 
-const entries: Entry[] = Object.entries(sprites).map(([name, s]) => ({ name, frames: Array.isArray(s) ? s : [s] }));
+const entries: Entry[] = [...Object.entries(sprites), ...Object.entries(scenery())].map(([name, s]) => ({
+  name,
+  frames: Array.isArray(s) ? s : [s],
+}));
 // Signs shown at half size have a drawing of their own, made for sixteen pixels.
 const SMALL = /^(sack|node-field|pet-.*)$/;
 const small = (name: string, s: Surface): boolean => (s.w === 16 && s.h === 16) || SMALL.test(name) || name in monsters;
@@ -66,12 +72,18 @@ console.log(`atlas ${atlas.pw}x${atlas.ph}, ${entries.length} sprites`);
 
 mkdirSync(new URL('frames/', ASSETS), { recursive: true });
 for (const [name, f] of Object.entries(frames)) writeFileSync(new URL(`frames/${name}.png`, ASSETS), encodePng(f.pw, f.ph, f.data));
-const plain = (ramp: readonly number[]): number[] => tones(ramp as Ramp).map((c) => c >>> 8);
+const plain = (colours: readonly number[]): number[] => colours.map((c) => c >>> 8);
+const nine = (ramp: Ramp): number[] => plain(tones(ramp));
 writeFileSync(
   new URL('ramps.json', ASSETS),
-  `${JSON.stringify({ hood: plain(R.red), tunic: plain(R.violet), metals: METALS.map(plain), cloth: [R.leaf, R.blue, R.gold, R.teal, R.copper, R.pink].map(plain) })}\n`,
+  `${JSON.stringify({ dye: nine(R.violet), metals: METALS.map(nine), cloth: [R.leaf, R.blue, R.gold, R.teal, R.copper, R.pink].map(nine) })}\n`,
 );
 if (GLYPHS !== '0123456789.+KMBT') throw new Error('src/scene/atlas.ts expects other digits');
+
+const wardrobe = paintWardrobe();
+writeFileSync(new URL('wardrobe.png', ASSETS), encodePng(wardrobe.sheet.pw, wardrobe.sheet.ph, wardrobe.sheet.data));
+writeFileSync(new URL('wardrobe.json', ASSETS), `${JSON.stringify(wardrobe.index)}\n`);
+console.log(`wardrobe ${wardrobe.sheet.pw}x${wardrobe.sheet.ph}, ${wardrobe.index.boxes.length} pieces`);
 
 mkdirSync(new URL('rooms/', ASSETS), { recursive: true });
 const pictures = await paintRooms();
@@ -84,6 +96,17 @@ const lines = Object.entries(places).map(([name, spots]) => `  ${JSON.stringify(
 writeFileSync(new URL('rooms.json', ASSETS), `{\n${lines.join(',\n')}\n}\n`);
 console.log(`${pictures.length} rooms`);
 
+// How the light falls in each kind of place, for whoever walks through it.
+writeFileSync(
+  new URL('light.json', ASSETS),
+  `${JSON.stringify({
+    sun: SUN,
+    shades: Object.fromEntries(
+      Object.entries(SHADES).map(([look, { light, bounce, shadow, depth }]) => [look, [...plain([light, bounce, shadow]), depth]]),
+    ),
+    hands: HANDS,
+  })}\n`,
+);
 const world = paintWorld();
 writeFileSync(new URL('world.png', ASSETS), encodePng(world.pw, world.ph, world.data));
 writeFileSync(new URL('world.json', ASSETS), `${JSON.stringify({ size: [MAP_W, MAP_H], places: PLACES, clouds: CLOUDS, names: NAMES })}\n`);

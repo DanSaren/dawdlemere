@@ -2,6 +2,7 @@
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker } from 'node:worker_threads';
 import { FINE, Surface } from '../surface.ts';
+import { DECOR } from './decor.ts';
 import { ROOMS } from './maps.ts';
 import { HEIGHT, paintRoom, type Spots, WIDTH } from './paint.ts';
 
@@ -17,7 +18,7 @@ if (!isMainThread)
   parentPort?.on('message', (n: number) => {
     const name = names[n] as string;
     // The seed is the place in the list, so every room looks the same whoever paints it.
-    const { picture, spots } = paintRoom(ROOMS[name] as (typeof ROOMS)[string], n + 1);
+    const { picture, spots } = paintRoom(ROOMS[name] as (typeof ROOMS)[string], n + 1, DECOR[name]);
     parentPort?.postMessage({ name, data: picture.data, spots } satisfies Message);
   });
 

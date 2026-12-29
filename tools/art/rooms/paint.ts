@@ -1,9 +1,12 @@
 import { hash, noise, smooth } from '../noise.ts';
 import { alpha, blend, type Colour, INK, METALS, mix, R, type Ramp, toneAt, WHITE } from '../palette.ts';
+import { AFLOAT, clutter, FLAT, HUNG } from '../sprites/clutter.ts';
 import { goods } from '../sprites/goods.ts';
 import { Surface as Canvas, FINE, type Surface, sprite } from '../surface.ts';
 import { bark, bricks, dents, foliage, grain, rock } from '../texture.ts';
+import type { Decor } from './decor.ts';
 import type { Look, RoomMap } from './maps.ts';
+import { strew } from './strew.ts';
 
 const CELL = 16;
 export const WIDTH = 15 * CELL;
@@ -220,10 +223,19 @@ export interface Spots {
   work: Record<string, [number, number, string][]>;
   plots: [number, number][];
   glints: [number, number][];
+  /** What the ground is, eight units to a letter: grass, path, water, high, floor, or nothing to stand on. */
+  ground: string[];
+  /** What stands up high enough to walk behind, from back to front. */
+  things: [name: string, x: number, foot: number][];
+  /** Where light moves on the water, and how long each streak is. */
+  ripples: [x: number, y: number, length: number][];
+  /** Flames, lanterns and other lights, and where steam rises. */
+  lights: [x: number, y: number, size: number][];
+  steam: [x: number, y: number][];
 }
 
 /** Paints a room and reports where things are in it. Points are where feet stand. */
-export function paintRoom({ look, map }: RoomMap, seed: number): { picture: Surface; spots: Spots } {
+export function paintRoom({ look, map }: RoomMap, seed: number, decor: readonly Decor[] = []): { picture: Surface; spots: Spots } {
   const land = LANDS[look];
   const rows = map.split('\n');
   if (rows.length !== 10 || rows.some((r) => r.length !== 15)) throw new Error(`Room is not 15 x 10:\n${map}`);
@@ -244,14 +256,76 @@ export function paintRoom({ look, map }: RoomMap, seed: number): { picture: Surf
   const spots = collect(rows, look, cell);
   if (land.indoors) paintIndoors(s, land, look, cell, seed);
   else paintOutdoors(s, land, look, cell, seed);
-  paintThings(s, land, look, rows, seed);
+  const dry = land.indoors ? null : chart((x, y) => Math.max(field(cell, '~', x, y, seed) - 0.5, 0));
+  rows.forEach((row, cy) => {
+    [...row].forEach((c, cx) => {
+      if (c === 'f') paintFlowers(s, land, cx * CELL + 8, cy * CELL + 14, Math.floor(hash(cx, cy, seed) * 100));
+    });
+  });
+  // ---- What the ground is, for whoever walks on it
+  const kindAt = (x: number, y: number): string => {
+    if (land.indoors) {
+      const c = cell(Math.floor((x + 0.5) / CELL), Math.floor((y + 0.5) / CELL));
+      return y < 28 || c === '#' || x < 13 || x > WIDTH - 13 || y > 150 ? 'x' : c === '~' ? 'w' : 'f';
+    }
+    if (field(cell, '#', x, y, seed + 17, 0.3) > 0.5 || field(cell, '#', x, y - 14, seed + 17, 0.3) > 0.5) return 'h';
+    if (field(cell, '~=', x, y, seed) > 0.5) return cell(Math.floor((x + 0.5) / CELL), Math.floor((y + 0.5) / CELL)) === '=' ? 'p' : 'w';
+    return field(cell, ',', x, y, seed + 9, 0.5) > 0.52 ? 'p' : 'g';
+  };
+  for (let y = 0; y < HEIGHT; y += 8) spots.ground.push(Array.from({ length: WIDTH / 8 }, (_, i) => kindAt(i * 8 + 4, y + 4)).join(''));
+
+  strew(s, look, tonesFor(land, look), kindAt, rows, seed);
+  const placed = furnish(rows, look, seed);
+  const props = arrange(decor, spots, placed, look, kindAt);
+  const things = [...placed, ...props].sort((a, b) => a.foot - b.foot);
+  castShadows(s, things, look, (x, y) => (land.indoors ? y < 26 * FINE : (dry?.(x, y) ?? 0) > 0));
+  for (const t of things) if (t.flat) s.stamp(t.thing, t.x - t.thing.w / 2, t.foot - t.thing.h);
+  for (const t of things) if (!t.flat) s.stamp(t.thing, t.x - t.thing.w / 2, t.foot - t.thing.h);
+  spots.things = things
+    .filter((t) => !t.flat && t.foot > 36 && t.thing.h > 7)
+    .map((t) => [t.name, Math.round((t.x - t.thing.w / 2) * FINE) / FINE, Math.round((t.foot - t.thing.h) * FINE) / FINE + t.thing.h]);
+  [...(rows[1] as string)].forEach((c, cx) => {
+    if (c !== 'i') return;
+    paintTorch(s, cx * CELL + 8);
+    spots.lights.push([cx * CELL + 8, 11, 34]);
+  });
+  for (const { name, x, foot } of props) {
+    const what = name.slice(5);
+    if (what === 'candles') spots.lights.push([x - 0.5, foot - 9, 20]);
+    if (what === 'lamppost') spots.lights.push([x, foot - 23, 26]);
+    if (what === 'deadlantern') spots.lights.push([x + 3, foot - 11, 16]);
+    if (what === 'vent') spots.steam.push([x, foot - 4]);
+    if (what === 'kettle') spots.steam.push([x + 8, foot - 11]);
+  }
+  if (land.indoors || look !== 'hills' || rows.some((r) => r.includes('~')))
+    for (let n = 0; n < 260 && spots.ripples.length < 44; n++) {
+      const [x, y] = [Math.round(hash(n, 1, seed + 71) * WIDTH), Math.round(hash(n, 2, seed + 71) * HEIGHT)];
+      const long = 4 + Math.round(hash(n, 3, seed + 71) * 8);
+      if ([0, long / 2, long].every((i) => kindAt(x + i, y) === 'w' && kindAt(x + i, y - 6) === 'w' && kindAt(x + i, y + 2) === 'w'))
+        spots.ripples.push([x, y, long]);
+    }
   for (let y = 0; y < HEIGHT; y++)
     for (let x = 0; x < WIDTH; x++) if ((x * 7 + y * 31) % 97 === 0 && field(cell, '~', x, y, seed) > 0.8) spots.glints.push([x, y]);
   return { picture: s, spots };
 }
 
 function collect(rows: string[], look: Look, cell: (x: number, y: number) => string): Spots {
-  const spots: Spots = { look, hero: [120, 96], monsters: [], tufts: [], pots: [], secrets: [], work: {}, plots: [], glints: [] };
+  const spots: Spots = {
+    look,
+    hero: [120, 96],
+    monsters: [],
+    tufts: [],
+    pots: [],
+    secrets: [],
+    work: {},
+    plots: [],
+    glints: [],
+    ground: [],
+    things: [],
+    ripples: [],
+    lights: [],
+    steam: [],
+  };
   const work = (kind: string, x: number, y: number, way: string): void => {
     spots.work[kind] = [...(spots.work[kind] ?? []), [x, y, way]];
   };
@@ -263,16 +337,22 @@ function collect(rows: string[], look: Look, cell: (x: number, y: number) => str
       else if (c === 'g') spots.tufts.push([x, y]);
       else if (c === 'p') spots.pots.push([x, y]);
       else if (c === 'A') spots.secrets.push([x, y + 2]);
-      else if (c === 'W') work('wood', x, y + 14, 'up');
-      else if (c === 'M') work('mine', x, y + 14, 'up');
-      else if (c === 'F') work('fish', x, y, cell(cx, cy + 1) === '~' ? 'down' : cell(cx - 1, cy) === '~' ? 'left' : 'right');
-      else if (c === 'V') work('smith', x, y + 13, 'up');
+      else if (c === 'W') work('wood', x + 14, y + 20, 'left');
+      else if (c === 'M') work('mine', x - 15, y + 11, 'right');
+      else if (c === 'F')
+        work(
+          'fish',
+          x,
+          y,
+          cell(cx, cy + 1) === '~' ? (cell(cx + 1, cy + 1) === '~' ? 'right' : 'left') : cell(cx - 1, cy) === '~' ? 'left' : 'right',
+        );
+      else if (c === 'V') work('smith', x - 16, y + 3, 'right');
       else if (c === 'H') work('cook', x + 18, y, 'left');
       else if (c === 'C') work('brew', x - 18, y, 'right');
       else if (c === 'R') work('rune', x, y + 13, 'up');
       else if (c === 'S') {
         spots.plots.push([x, y]);
-        work('farm', x, y + 11, 'up');
+        work('farm', x - 13, y + 9, 'right');
       }
     });
   });
@@ -349,7 +429,9 @@ function paintOutdoors(s: Surface, land: Land, look: Look, cell: (x: number, y: 
       if (!isPath(x, y - 1)) return blend(earth, INK, 0.5);
       if (!isPath(x, y - 2) || !isPath(x, y - 3)) return blend(earth, INK, 0.3);
       if (!isPath(x, y + 1) || !isPath(x + 1, y) || !isPath(x - 1, y)) return blend(earth, tones.dark, 0.45);
-      return rung(dirt, v + 0.5);
+      // Two ruts, where the carts go.
+      const rut = Math.abs(worn(x, y) - 0.8 - (noise(ux, uy, 20, seed + 18) - 0.5) * 0.12) < 0.035;
+      return rung(dirt, v + (rut ? -0.6 : 0.5));
     }
     return rung(lawn, (lie(x, y) - 0.36) * 13);
   });
@@ -747,7 +829,7 @@ const boulder = (stone: Ramp, metal?: Ramp): Surface =>
           .detail((q) => q.rect(x - 1, y - 1, 0.5, 0.5, WHITE).line(x, y + 0.5, x + 0.5, y - 0.5, metal[4], 0.5));
   });
 
-const THINGS: Record<string, (land: Land, look: Look, v: number) => Surface> = {
+export const THINGS: Record<string, (land: Land, look: Look, v: number) => Surface> = {
   b: (_, look, v) =>
     sprite(20, 15, (s) => {
       const leaf = look === 'snow' ? R.ice : look === 'hills' ? R.copper : look === 'marsh' ? R.moss : look === 'forest' ? R.pine : R.leaf;
@@ -883,67 +965,270 @@ const THINGS: Record<string, (land: Land, look: Look, v: number) => Surface> = {
     }),
 };
 
-const SHADOWLESS = new Set(['m', 'k']);
+// ---- Everything that stands in a room
 
-function paintThings(s: Surface, land: Land, look: Look, rows: string[], seed: number): void {
+/** Where the sun or the torches stand: how far a shadow runs to the right and towards us, for each unit of height. */
+export const SUN = { outdoors: [0.62, 0.26], indoors: [0.1, 0.3] } as const;
+export interface Shade {
+  /** What the light of a place does to whatever stands in it, and what the ground throws back. */
+  readonly light: Colour;
+  readonly bounce: Colour;
+  readonly shadow: Colour;
+  readonly depth: number;
+}
+
+export const SHADES: Record<Look, Shade> = {
+  meadow: { light: 0xfff6dcff, bounce: 0x2f6a35ff, shadow: 0x173a3eff, depth: 0.5 },
+  forest: { light: 0xcfe6d6ff, bounce: 0x1f4f45ff, shadow: 0x0f2434ff, depth: 0.52 },
+  hills: { light: 0xffe9c0ff, bounce: 0x8a5a24ff, shadow: 0x4a2a38ff, depth: 0.5 },
+  marsh: { light: 0xdfe6c4ff, bounce: 0x4a5530ff, shadow: 0x1c2f34ff, depth: 0.5 },
+  snow: { light: 0xeef4ffff, bounce: 0x8fb4dcff, shadow: 0x4a68a8ff, depth: 0.42 },
+  cellar: { light: 0xf2d6b4ff, bounce: 0x4f3029ff, shadow: 0x160f16ff, depth: 0.55 },
+  oak: { light: 0xeed8b0ff, bounce: 0x4a2a26ff, shadow: 0x180f14ff, depth: 0.55 },
+  mine: { light: 0xffd0a0ff, bounce: 0x7a3a22ff, shadow: 0x170f18ff, depth: 0.55 },
+  vault: { light: 0xc0e4dcff, bounce: 0x1f5566ff, shadow: 0x0c1428ff, depth: 0.55 },
+  belfry: { light: 0xd0dcf4ff, bounce: 0x444674ff, shadow: 0x0f1024ff, depth: 0.55 },
+  workshop: { light: 0xffe8c4ff, bounce: 0x6a4028ff, shadow: 0x24161aff, depth: 0.5 },
+};
+
+const VARIANTS: Record<string, number> = { T: 4, b: 3, r: 3, x: 2, m: 2 };
+const drawn = new Map<string, Surface>();
+/** One of the few versions of a tree, a rock and so on, as it looks in a place, with whatever grows around its foot. */
+export function standing(look: Look, c: string, n: number): Surface {
+  const kind = c === 'W' ? 'T' : c;
+  const v = n % (VARIANTS[kind] ?? 1);
+  const key = `${look}-${kind}-${v}`;
+  let thing = drawn.get(key);
+  if (!thing) {
+    const land = LANDS[look];
+    const plain = kind === 'T' ? land.tree(v * 7 + 1) : (THINGS[kind] as (typeof THINGS)[string])(land, look, v * 7 + 1);
+    thing = land.indoors || kind === 'm' ? plain : rooted(plain, look, v, kind === 'T' ? 0.42 : 0.9);
+    drawn.set(key, thing);
+  }
+  return thing;
+}
+export const standingName = (look: Look, c: string, n: number): string => {
+  const kind = c === 'W' ? 'T' : c;
+  return `scene-${look}-${{ T: 'tree', b: 'bush', r: 'rock', M: 'vein', R: 'stone', s: 'stump', m: 'stalks', P: 'pillar', x: 'crate', k: 'shelf' }[kind]}-${n % (VARIANTS[kind] ?? 1)}`;
+};
+/** Grass, or snow, comes up around the foot of a thing: nothing in nature stands on the ground like a chess piece. */
+export function rooted(thing: Surface, look: Look, v: number, wide = 0.9): Surface {
+  const tones = groundTones(LANDS[look], look);
+  const out = new Canvas(thing.w + 4, thing.h + 1).stamp(thing, 2, 0);
+  const [middle, reach, foot] = [out.pw / 2, (thing.pw / 2) * wide + 1, thing.ph];
+  const colours = [blend(tones.base, tones.dark, 0.7), tones.blade, tones.base, blend(tones.patch, LANDS[look].ground[4], 0.35)];
+  for (let x = Math.ceil(middle - reach); x < middle + reach; x++) {
+    const edge = Math.abs(x - middle) / reach;
+    if (look === 'snow') {
+      const h = Math.round(1 + edge * 3.4 + hash(x >> 1, v, 61) * 1.6);
+      for (let j = 0; j < h; j++) out.dot(x, foot - j, j === h - 1 ? R.ice[4] : j === 0 ? toneAt(R.ice, 2.5) : toneAt(R.ice, 3.5));
+      continue;
+    }
+    if (hash(x, v, 62) < 0.34 - edge * 0.2) continue;
+    const h = Math.round(1.5 + edge * 2.6 + hash(x, v, 63) * 3.4);
+    for (let j = 0; j < h; j++)
+      out.dot(
+        x + (j > 2 && hash(x, v, 64) > 0.6 ? 1 : 0),
+        foot + 1 - j,
+        colours[j === 0 ? 0 : j === h - 1 ? 3 : j === 1 ? 1 : 2] as Colour,
+      );
+  }
+  return out;
+}
+
+const tonesFor = groundTones;
+
+/** Finds each prop a place as near as possible to the one it was given, out of everybody's way. */
+function arrange(
+  decor: readonly Decor[],
+  spots: Spots,
+  taken: readonly Placed[],
+  look: Look,
+  kindAt: (x: number, y: number) => string,
+): Placed[] {
+  const indoors = LANDS[look].indoors === true;
+  const stands: [number, number, number][] = [
+    ...spots.monsters.map(([x, y]) => [x, y, 13] as [number, number, number]),
+    ...spots.tufts.map(([x, y]) => [x, y, 7] as [number, number, number]),
+    ...spots.pots.map(([x, y]) => [x, y, 8] as [number, number, number]),
+    ...spots.secrets.map(([x, y]) => [x, y, 13] as [number, number, number]),
+    ...Object.values(spots.work).flatMap((list) => list.map(([x, y]) => [x, y, 12] as [number, number, number])),
+    // Where the float lies, and where the axe swings.
+    ...(spots.work.fish ?? []).map(([x, y, way]) => [x + (way === 'left' ? -25 : 25), y + 13, 9] as [number, number, number]),
+    ...(spots.work.wood ?? []).map(([x, y]) => [x - 13, y, 14] as [number, number, number]),
+    ...spots.plots.map(([x, y]) => [x, y - 2, 19] as [number, number, number]),
+    [spots.hero[0], spots.hero[1], 12],
+  ];
+  if (indoors) stands.push([120, 90, look === 'workshop' ? 24 : 30]);
+  // Where people run from one to the next, nothing tall may stand.
+  const busy = [...spots.monsters, spots.hero];
+  const crossed = (x: number, y: number, room: number): boolean =>
+    busy.some(([ax, ay], i) =>
+      busy.slice(i + 1).some(([bx, by]) => {
+        const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / Math.max(1, (bx - ax) ** 2 + (by - ay) ** 2)));
+        return Math.hypot((x - ax - (bx - ax) * t) * 0.8, (y - ay - (by - ay) * t) * 1.3) < room;
+      }),
+    );
+  const out: Placed[] = [];
+  for (const [name, wx, wy] of decor) {
+    const plain = clutter[name];
+    if (!plain) throw new Error(`No prop "${name}"`);
+    const flat = FLAT.has(name);
+    const thing = indoors || flat || AFLOAT.has(name) ? plain : rooted(plain, look, out.length, 0.92);
+    if (HUNG.has(name)) {
+      // A web needs its corner; everything else hangs where it was hung.
+      const y = name === 'web' ? 29 + thing.h - 18 : wy;
+      out.push({ name: `prop-${name}`, thing, x: name === 'web' ? 13 + thing.w / 2 : wx, foot: y, flat: true });
+      continue;
+    }
+    const half = thing.w / 2;
+    const fits = (x: number, y: number): boolean => {
+      if (x - half < 1 || x + half > WIDTH - 1 || y - thing.h < (indoors ? 8 : 1) || y > HEIGHT - 2) return false;
+      const under = [x - half * 0.8, x, x + half * 0.8].map((i) => kindAt(i, y - 1));
+      if (AFLOAT.has(name) ? !under.every((k) => k === 'w') || kindAt(x, y - 8) !== 'w' : !under.every((k) => 'gf'.includes(k)))
+        return false;
+      if (stands.some(([a, b, r]) => Math.hypot((a - x) * 0.9, (b - y) * 1.25) < r + half * (flat ? 0.5 : 0.8))) return false;
+      if (!flat && crossed(x, y, 7 + half * 0.55)) return false;
+      return [...taken, ...out].every(
+        (t) =>
+          (name.startsWith('fence') && t.name.startsWith('prop-fence')) ||
+          Math.abs(t.x - x) > (t.thing.w / 2) * (t.thing.h > 30 ? 0.62 : 0.95) + half * 0.95 ||
+          Math.abs(t.foot - y) > (t.thing.h > 30 ? 13 : 10),
+      );
+    };
+    let home: [number, number] | null = null;
+    // A fence goes where the fence goes, or there is a gap in it.
+    for (let r = 0; r <= (name.startsWith('fence') ? 0 : 64) && !home; r += 2)
+      for (let a = 0; a < 16 && !home; a++) {
+        const [x, y] = [wx + Math.cos((a / 8) * Math.PI) * r * 1.2, wy + Math.sin((a / 8) * Math.PI) * r];
+        const at: [number, number] = [Math.round(x), Math.round(y)];
+        if (fits(...at)) home = at;
+      }
+    // Better nothing than something in the way.
+    if (home) out.push({ name: `prop-${name}`, thing, x: home[0], foot: home[1], flat });
+  }
+  return out;
+}
+
+export interface Placed {
+  readonly name: string;
+  readonly thing: Surface;
+  /** Middle, and where it touches the ground. */
+  readonly x: number;
+  readonly foot: number;
+  readonly flat?: boolean;
+}
+
+/** Shadows of everything at once, so that where two of them meet it does not get darker still. */
+function castShadows(s: Surface, things: readonly Placed[], look: Look, blocked: (px: number, py: number) => boolean): void {
+  const [sx, sy] = LANDS[look].indoors ? SUN.indoors : SUN.outdoors;
+  const mask = new Float32Array(s.pw * s.ph);
+  const contact = new Float32Array(s.pw * s.ph);
+  const { shadow, depth } = SHADES[look];
+  for (const { thing, x, foot, flat } of things) {
+    const left = Math.round((x - thing.w / 2) * FINE);
+    const base = Math.round(foot * FINE);
+    if (!flat)
+      for (let j = 0; j < thing.ph; j++)
+        for (let i = 0; i < thing.pw; i++) {
+          if (!(thing.at(i, j) & 255)) continue;
+          const h = Math.min(thing.ph - 1 - j, 58);
+          const [px, py] = [Math.round(left + i + h * sx), Math.round(base - 1 + h * sy)];
+          // Steps of one row would leave gaps, so every pixel covers two.
+          for (const y of [py, py + 1]) if (px >= 0 && y >= 0 && px < s.pw && y < s.ph) mask[y * s.pw + px] = 1;
+        }
+    const [rx, ry] = [thing.pw * (flat ? 0.5 : thing.h > 30 ? 0.3 : 0.56), flat ? 3 : 6];
+    const mid = left + thing.pw / 2;
+    for (let j = -ry * 1.6; j < ry * 1.6; j++)
+      for (let i = -rx * 1.5; i < rx * 1.5; i++) {
+        const [px, py] = [Math.round(mid + i), Math.round(base + j)];
+        if (px < 0 || py < 0 || px >= s.pw || py >= s.ph) continue;
+        const d = Math.hypot(i / rx, j / ry);
+        const n = py * s.pw + px;
+        contact[n] = Math.max(contact[n] as number, Math.min(1, Math.max(0, 1.5 - d)));
+      }
+  }
+  const soft = (x: number, y: number): number => {
+    let sum = 0;
+    for (let j = -2; j <= 2; j++)
+      for (let i = -2; i <= 2; i++)
+        sum += mask[Math.max(0, Math.min(s.ph - 1, y + j)) * s.pw + Math.max(0, Math.min(s.pw - 1, x + i))] as number;
+    return sum / 25;
+  };
+  for (let y = 0; y < s.ph; y++)
+    for (let x = 0; x < s.pw; x++) {
+      const n = y * s.pw + x;
+      // Three clean steps at the edge of a shadow, not a smear.
+      const v = soft(x, y);
+      const cast = v > 0.7 ? 1 : v > 0.42 ? 0.66 : v > 0.16 ? 0.3 : 0;
+      const close = Math.round((contact[n] as number) * 4) / 4;
+      const dark = Math.min(1, Math.max(cast, close * 0.8) + cast * close * 0.35);
+      if (dark && !blocked(x, y)) s.data[n] = blend(s.data[n] as Colour, shadow, dark * depth);
+    }
+}
+
+function paintFlowers(s: Surface, land: Land, x: number, y: number, v: number): void {
+  for (let i = 0; i < 8; i++) {
+    const [fx, fy] = [x - 7 + Math.floor(hash(i, v, 3) * 28) / 2, y - 11 + Math.floor(hash(i, v, 4) * 22) / 2];
+    const colour = land.flowers[i % land.flowers.length] as Colour;
+    const shade = blend(colour, land.ground[1], 0.3);
+    s.rect(fx + 1, fy + 2.5, 2, 0.5, alpha(INK, 0.22));
+    s.rect(fx, fy, 0.5, 3, land.ground[1]).rect(fx + 0.5, fy + 1.5, 1, 0.5, land.ground[3]);
+    s.rect(fx - 0.5, fy - 0.5, 1.5, 0.5, colour).rect(fx - 0.5, fy + 0.5, 1.5, 0.5, shade);
+    s.rect(fx - 0.5, fy, 0.5, 0.5, colour)
+      .rect(fx + 0.5, fy, 0.5, 0.5, shade)
+      .rect(fx, fy - 1, 0.5, 0.5, colour)
+      .rect(fx, fy, 0.5, 0.5, R.gold[4]);
+  }
+}
+function paintTorch(s: Surface, x: number): void {
+  s.stamp(
+    sprite(9, 16, (t) =>
+      t
+        .part((p) => p.rect(3, 7, 3, 7, R.wood[2]).rect(2, 6, 5, 2, R.iron[2]))
+        .ball(4.5, 4, 2.6, 3.6, R.copper)
+        .ball(4.5, 5, 1.4, 2, [INK, R.gold[4], R.gold[4], R.gold[4], R.gold[4]]),
+    ),
+    x - 5,
+    7,
+  );
+}
+
+/** Reads the map: what stands where, from the back of the room to the front. */
+function furnish(rows: readonly string[], look: Look, seed: number): Placed[] {
+  const out: Placed[] = [];
   rows.forEach((row, cy) => {
     [...row].forEach((c, cx) => {
+      const tree = c === 'T' || c === 'W';
+      if (!tree && !THINGS[c]) return;
       const [x, y] = [cx * CELL + 8, cy * CELL + 14];
       const v = Math.floor(hash(cx, cy, seed) * 100);
-      if (c === 'f')
-        for (let i = 0; i < 8; i++) {
-          const [fx, fy] = [x - 7 + Math.floor(hash(i, v, 3) * 28) / 2, y - 11 + Math.floor(hash(i, v, 4) * 22) / 2];
-          const colour = land.flowers[i % land.flowers.length] as Colour;
-          const shade = blend(colour, land.ground[1], 0.3);
-          s.rect(fx, fy, 0.5, 3, land.ground[1]).rect(fx + 0.5, fy + 1.5, 1, 0.5, land.ground[3]);
-          s.rect(fx - 0.5, fy - 0.5, 1.5, 0.5, colour).rect(fx - 0.5, fy + 0.5, 1.5, 0.5, shade);
-          s.rect(fx - 0.5, fy, 0.5, 0.5, colour)
-            .rect(fx + 0.5, fy, 0.5, 0.5, shade)
-            .rect(fx, fy - 1, 0.5, 0.5, colour)
-            .rect(fx, fy, 0.5, 0.5, R.gold[4]);
-        }
-      if (c === 'i') {
-        // Torches hang on the back wall.
-        s.stamp(
-          sprite(9, 16, (t) =>
-            t
-              .part((p) => p.rect(3, 7, 3, 7, R.wood[2]).rect(2, 6, 5, 2, R.iron[2]))
-              .ball(4.5, 4, 2.6, 3.6, R.copper)
-              .ball(4.5, 5, 1.4, 2, [INK, R.gold[4], R.gold[4], R.gold[4], R.gold[4]]),
-          ),
-          x - 5,
-          7,
-        );
-        s.fill((px, py) => {
-          const d = Math.hypot(px - x, (py - 16) * 1.2);
-          return py < 7
-            ? undefined
-            : d < 7
-              ? alpha(R.gold[4], 0.2)
-              : d < 13
-                ? alpha(R.gold[3], 0.13)
-                : d < 21
-                  ? alpha(R.gold[3], 0.08)
-                  : d < 30
-                    ? alpha(R.copper[3], 0.05)
-                    : undefined;
-        });
-      }
-      const tree = c === 'T' || c === 'W';
-      const thing = tree ? land.tree(v) : THINGS[c]?.(land, look, v);
-      if (!thing) return;
-      const wobble = tree ? Math.round((hash(cx, cy, seed + 40) - 0.5) * 7) : 0;
-      const foot = c === 'k' ? 34 : c === 'M' || c === 'R' ? y + 4 : y + (c === 'W' ? 2 : wobble / 2);
-      const left = Math.round(x - thing.w / 2 + (c === 'W' ? 0 : wobble));
-      if (!SHADOWLESS.has(c)) {
-        const wide = thing.w * (tree ? 0.4 : 0.54);
-        // Dark where it touches the ground, thinner further out.
-        s.fill((px, py) => {
-          const d = Math.hypot((px + 0.5 - x - (c === 'W' ? 0 : wobble) - 1) / wide, (py + 0.5 - foot + 0.5) / 3.8);
-          return d < 0.72 ? alpha(INK, 0.36) : d < 1.04 ? alpha(INK, 0.2) : undefined;
-        });
-      }
-      s.stamp(thing, left, Math.round(foot - thing.h));
+      const thing = standing(look, c, v);
+      const wobble = c === 'T' ? Math.round((hash(cx, cy, seed + 40) - 0.5) * 7) : 0;
+      const foot = c === 'k' ? 34 : c === 'M' || c === 'R' ? y + 4 : y + (c === 'W' ? 17 : wobble / 2);
+      out.push({ name: standingName(look, c, v), thing, x: x + wobble, foot: Math.round(foot * FINE) / FINE });
     });
   });
+  return out;
+}
+
+/** Every tree, rock and pillar the rooms are made of, for the game to put in front of whoever walks behind it. */
+export function scenery(): Record<string, Surface> {
+  const out: Record<string, Surface> = {};
+  const kinds: Record<Look, string> = {
+    meadow: 'TbrsMR',
+    forest: 'TbrsmMR',
+    hills: 'TbrsMR',
+    marsh: 'TbrmPMR',
+    snow: 'TbrPMR',
+    cellar: 'x',
+    oak: 'Pm',
+    mine: 'x',
+    vault: 'P',
+    belfry: 'P',
+    workshop: 'x',
+  };
+  for (const [look, list] of Object.entries(kinds) as [Look, string][])
+    for (const c of list) for (let v = 0; v < (VARIANTS[c] ?? 1); v++) out[standingName(look, c, v)] = standing(look, c, v);
+  return out;
 }
