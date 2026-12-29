@@ -2,32 +2,31 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { short, span } from '../src/core/format.ts';
 import { random, weighted } from '../src/core/rng.ts';
-import { catchUp } from '../src/game/catchup.ts';
 import { ABILITIES } from '../src/game/content/abilities.ts';
-import { KIND, UNIQUES } from '../src/game/content/items.ts';
-import { JOBS, materialId } from '../src/game/content/materials.ts';
+import { ENCHANT_IDS, ENCHANTS } from '../src/game/content/enchants.ts';
+import { KIND, KINDS, PERKS, SLOTS, UNIQUES } from '../src/game/content/items.ts';
+import { JOBS, MATERIAL_KINDS, MATERIAL_NAMES, materialId } from '../src/game/content/materials.ts';
+import { POTIONS } from '../src/game/content/potions.ts';
 import { QUESTS } from '../src/game/content/quests.ts';
-import { LEVEL_XP, levelAt } from '../src/game/content/skills.ts';
-import { BUILDINGS } from '../src/game/content/village.ts';
-import { DUNGEON, FIELDS, REGIONS } from '../src/game/content/world.ts';
-import { curioStars, itemWorth } from '../src/game/derive.ts';
+import { DEED_IDS, RUMOURS, SECRETS, SONG_IDS, SONGS, SPOTS } from '../src/game/content/secrets.ts';
+import { LEVEL_XP, levelAt, SKILL_IDS } from '../src/game/content/skills.ts';
+import { lessonOf, levelOf, TIERS, tierOfField } from '../src/game/content/tiers.ts';
+import { TRINKET_IDS } from '../src/game/content/trinkets.ts';
+import { BUILDINGS, buildingNeeds, levelCap } from '../src/game/content/village.ts';
+import { DUNGEON, FIELDS, foeXp, REGIONS } from '../src/game/content/world.ts';
+import { canWear, curioStars, itemNeeds, itemWorth } from '../src/game/derive.ts';
 import type { GameEvent } from '../src/game/events.ts';
 import { Game } from '../src/game/game.ts';
 import { BAG_SIZE, newState } from '../src/game/state.ts';
 import { meet, useAbility } from '../src/game/systems/combat.ts';
-import { catchWisp, openSecret } from '../src/game/systems/finds.ts';
-import { makeItem, makeUnique, stow } from '../src/game/systems/loot.ts';
-import {
-  affordable,
-  buildingPrice,
-  buyBuilding,
-  buyFitting,
-  buyPerk,
-  buyWork,
-  claimQuest,
-  holdFestival,
-  lanternsWaiting,
-} from '../src/game/systems/trade.ts';
+import { gesture } from '../src/game/systems/deeds.ts';
+import { harvest, plant } from '../src/game/systems/farm.ts';
+import { catchWisp, dig, openSpot } from '../src/game/systems/finds.ts';
+import { interest } from '../src/game/systems/growth.ts';
+import { makeItem, makeUnique, sellTrinkets, stow } from '../src/game/systems/loot.ts';
+import { enchant, play, toggleDrink } from '../src/game/systems/magic.ts';
+import { build, buyWish, claimQuest, festivalPrice, holdFestival, nextLevel } from '../src/game/systems/trade.ts';
+import { buyTool, workTime } from '../src/game/systems/work.ts';
 
 const game = (seed = 7): Game => new Game(newState(seed));
 const run = (g: Game, seconds: number): void => {
@@ -40,14 +39,19 @@ const until = (g: Game, done: () => boolean, limit = 3600): void => {
 /** A hero who can go anywhere and hurt anything. */
 const champion = (): Game => {
   const g = game();
-  for (const id of Object.keys(g.state.xp) as (keyof typeof g.state.xp)[]) g.state.xp[id] = LEVEL_XP[90] as number;
+  for (const id of SKILL_IDS) g.state.xp[id] = LEVEL_XP[90] as number;
   FIELDS.forEach((f, i) => (g.state.kills[i] = f.clear));
-  for (const kind of ['sword', 'shield', 'hood', 'tunic', 'boots'] as const) g.state.gear[KIND[kind].slot] = makeItem(g, kind, 15, 3);
-  g.state.fittings = { edge: 25, padding: 25, soles: 25, axe: 25, pick: 25, rod: 25 };
-  g.state.bank = { 'meal-5': 200 };
+  for (const kind of ['sword', 'shield', 'helm', 'plate', 'gloves', 'boots', 'cloak'] as const)
+    g.state.gear[KIND[kind].slot] = makeItem(g, kind, 9, 3);
+  g.state.bank = { 'meal-10': 200 };
   g.changed();
   g.state.hp = g.derived.maxHp;
   return g;
+};
+/** Enough of everything to pay for anything. */
+const rich = (g: Game): void => {
+  g.state.gold = 1e12;
+  for (const kind of MATERIAL_KINDS) for (let t = 0; t < TIERS; t++) g.state.bank[materialId(kind, t)] = 1e6;
 };
 
 test('numbers read well', () => {
@@ -77,38 +81,55 @@ test('weights are honoured', () => {
 });
 
 test('the first minutes: foes fall, gold comes, the road opens', () => {
-  const g = game();
-  until(g, () => g.fieldOpen(1), 600);
-  assert.ok(g.state.gold > 25);
-  assert.ok(g.state.time < 300, `took ${g.state.time}`);
-  assert.equal(g.state.counts.deaths, 0);
+  for (const seed of [1, 5, 9]) {
+    const g = game(seed);
+    until(g, () => g.fieldOpen(1), 600);
+    assert.ok(g.state.gold > 15);
+    assert.ok(g.state.time < 330, `took ${g.state.time}`);
+    assert.equal(g.state.counts.deaths, 0);
+  }
 });
 
-test('the same seed always gives the same game', () => {
+test('the same seed always gives the same game, also after a save', () => {
   const [a, b] = [game(5), game(5)];
   run(a, 900);
   run(b, 900);
   assert.deepEqual(a.state, b.state);
+  const c = new Game(JSON.parse(JSON.stringify(a.state)));
+  run(a, 300);
+  run(c, 300);
+  assert.deepEqual(a.state, c.state);
 });
 
-test('being away follows the same rules as being there', () => {
-  const [a, b] = [game(5), game(5)];
-  a.watched = false;
-  run(a, 1200);
-  a.watched = true;
-  const report = catchUp(b, 1200);
-  assert.deepEqual(a.state, b.state);
-  assert.equal(report.kills, a.state.counts.kills);
-  assert.equal(catchUp(b, 1e9).seconds, 12 * 3600);
+// ---- Work and what it teaches
+
+test('work that has become easy teaches less and less, and then nothing', () => {
+  assert.equal(lessonOf(0, 1), 1);
+  assert.equal(lessonOf(0, levelOf(1)), 1, 'full until the next tier is there');
+  assert.ok(lessonOf(0, 17) < 1 && lessonOf(0, 17) > 0);
+  assert.equal(lessonOf(0, 30), 0);
+  assert.equal(lessonOf(9, 99), 1, 'the last tier never goes stale');
+  // However long someone fells apple trees, they never get past the point where it teaches nothing.
+  const g = game();
+  g.state.xp.wood = LEVEL_XP[24] as number;
+  g.changed();
+  g.setTask({ kind: 'job', job: 'wood', tier: 0 });
+  run(g, 4 * 3600);
+  assert.ok(g.derived.levels.wood <= 25);
+  assert.ok((g.state.bank['log-1'] ?? 0) > 2000, 'but the logs keep coming');
 });
 
-test('a save survives a round trip and goes on identically', () => {
-  const a = game(9);
-  run(a, 300);
-  const b = new Game(JSON.parse(JSON.stringify(a.state)));
-  run(a, 300);
-  run(b, 300);
-  assert.deepEqual(a.state, b.state);
+test('the next tier always teaches more than the last', () => {
+  for (const job of ['wood', 'mine', 'fish', 'rune'] as const)
+    for (let t = 1; t < TIERS; t++) {
+      const g = champion();
+      g.state.bosses = [1, 1, 1, 1, 1];
+      g.state.xp[JOBS[job].skill] = LEVEL_XP[levelOf(t)] as number;
+      for (const id of Object.keys(g.state.tools) as (keyof typeof g.state.tools)[]) g.state.tools[id] = t;
+      g.changed();
+      const pace = (tier: number): number => (1.6 ** tier * interest(g, JOBS[job].skill, tier)) / workTime(g, { kind: 'job', job, tier });
+      assert.ok(pace(t) > pace(t - 1) * 1.2, `${job} ${t}`);
+    }
 });
 
 test('work turns ore and logs into bars, then goes back outside', () => {
@@ -123,6 +144,26 @@ test('work turns ore and logs into bars, then goes back outside', () => {
   assert.ok(events.some((e) => e.type === 'ranout'));
 });
 
+test('the forge takes what the recipe says and gives a piece of that tier', () => {
+  const g = game();
+  g.state.bank = { 'hide-1': 7, 'bar-1': 1 };
+  assert.ok(g.setTask({ kind: 'forge', item: 'tunic', tier: 0 }));
+  until(g, () => g.state.counts.crafted === 1, 60);
+  assert.equal(g.state.bank['hide-1'], 0);
+  assert.equal(g.state.bag.at(-1)?.kind, 'tunic');
+});
+
+test('better tools need the level, the goods and the gold, and make work faster', () => {
+  const g = game();
+  rich(g);
+  assert.ok(!buyTool(g, 'axe'), 'Smithing 1 cannot work pewter');
+  g.state.xp.smith = LEVEL_XP[10] as number;
+  g.changed();
+  const before = workTime(g, { kind: 'job', job: 'wood', tier: 0 });
+  assert.ok(buyTool(g, 'axe'));
+  assert.ok(workTime(g, { kind: 'job', job: 'wood', tier: 0 }) < before * 0.9);
+});
+
 test('closed roads and missing levels are refused', () => {
   const g = game();
   assert.equal(g.setTask({ kind: 'field', field: 1 }), false);
@@ -132,6 +173,67 @@ test('closed roads and missing levels are refused', () => {
   assert.ok(g.setTask({ kind: 'job', job: 'wood', tier: 0 }));
 });
 
+// ---- Gear
+
+test('gear asks for a level in the right skill', () => {
+  const g = game();
+  const plate = makeItem(g, 'plate', 2, 0);
+  const staff = makeItem(g, 'staff', 2, 0);
+  const ring = makeItem(g, 'ring', 5, 0);
+  g.state.bag = [plate, staff, ring];
+  assert.deepEqual(itemNeeds(plate), { skill: 'defence', level: 16 });
+  assert.equal(itemNeeds(staff)?.skill, 'magic');
+  assert.ok(!g.wear(plate) && !g.wear(staff));
+  assert.ok(g.wear(ring), 'jewels ask nothing');
+  g.state.xp.defence = LEVEL_XP[16] as number;
+  g.changed();
+  const guard = g.derived.guard;
+  assert.ok(canWear(g.derived.levels, plate) && g.wear(plate));
+  assert.ok(g.derived.guard > guard * 1.3, 'and it is worth it');
+});
+
+test('a new tier beats fine work of the old one, and epic work holds its own', () => {
+  const g = game();
+  for (const kind of ['sword', 'plate', 'shield'] as const)
+    for (let t = 1; t < TIERS; t++) {
+      const worth = (tier: number, rarity: 0 | 1 | 2 | 3): number => itemWorth({ id: 0, kind, tier, rarity, stats: {} });
+      assert.ok(worth(t, 0) > worth(t - 1, 1) && worth(t, 1) > worth(t - 1, 3));
+    }
+  assert.ok(g);
+});
+
+test('the bag never overflows and never loses an upgrade', () => {
+  const g = game();
+  const gem = makeItem(g, 'sword', 0, 3);
+  stow(g, gem, 'foe');
+  for (let i = 0; i < 100; i++) stow(g, makeItem(g, 'boots', 0, 0), 'foe');
+  assert.equal(g.state.bag.length, BAG_SIZE);
+  assert.ok(g.state.bag.includes(gem));
+  assert.ok((g.state.bank['hide-1'] ?? 0) > 50);
+  const old = g.state.gear.weapon;
+  assert.ok(g.wear(gem));
+  assert.equal(g.state.gear.weapon, gem);
+  assert.ok(old && g.state.bag.includes(old));
+});
+
+test('enchanting costs runes, stays on the piece and works', () => {
+  const g = game();
+  rich(g);
+  const sword = g.state.gear.weapon;
+  assert.ok(sword);
+  assert.ok(!enchant(g, sword, 'edge'), 'Magic 1 is not enough');
+  g.state.xp.magic = LEVEL_XP[40] as number;
+  g.changed();
+  const before = g.derived.attack;
+  assert.ok(enchant(g, sword, 'edge'));
+  assert.ok(g.derived.attack > before * 1.1);
+  assert.ok(!enchant(g, sword, 'edge'), 'nothing to gain a second time');
+  assert.ok(!enchant(g, sword, 'warding'), 'not on a weapon');
+  assert.ok((g.state.bank['rune-1'] as number) < 1e6);
+});
+
+// ---- Fights
+
 test('a dungeon gives its treasure, its bell and the next region', () => {
   const g = champion();
   const events: GameEvent[] = [];
@@ -139,7 +241,7 @@ test('a dungeon gives its treasure, its bell and the next region', () => {
   const before = g.derived.maxHp;
   for (let region = 0; region < REGIONS.length; region++) {
     assert.ok(g.setTask({ kind: 'dungeon', region }), `region ${region}`);
-    until(g, () => g.state.task.kind !== 'dungeon', 900);
+    until(g, () => g.state.task.kind !== 'dungeon', 1800);
     assert.equal(g.state.bosses[region], 1, `boss ${region}`);
   }
   assert.deepEqual(g.state.treasures, ['bomb', 'bow', 'grapnel', 'lamp', 'handbell']);
@@ -149,7 +251,7 @@ test('a dungeon gives its treasure, its bell and the next region', () => {
 
 test('raising the shield in time stops a heavy blow and staggers the guardian', () => {
   const g = champion();
-  g.state.auto.spin = false;
+  for (const id of g.derived.abilities) g.state.auto[id] = false;
   g.setTask({ kind: 'dungeon', region: 4 });
   meet(g, 14, true);
   until(g, () => (g.state.act.foe?.windup ?? 0) > 0, 60);
@@ -164,7 +266,7 @@ test('raising the shield in time stops a heavy blow and staggers the guardian', 
 test('the right treasure during a wind-up is a weak point', () => {
   const g = champion();
   g.state.treasures = ['bomb'];
-  g.state.auto.bomb = false;
+  for (const id of ['bomb', 'spin', 'ember', 'mend', 'starfall'] as const) g.state.auto[id] = false;
   g.changed();
   g.setTask({ kind: 'dungeon', region: 0 });
   meet(g, 2, true);
@@ -193,108 +295,273 @@ test('fainting costs time, not belongings; a fairy prevents it', () => {
   until(g, () => g.state.act.phase === 'fight', 60);
 });
 
-test('the bag never overflows and never melts an upgrade', () => {
-  const g = game();
-  const gem = makeItem(g, 'sword', 15, 3);
-  stow(g, gem, 'foe');
-  for (let i = 0; i < 100; i++) stow(g, makeItem(g, 'boots', 1, 0), 'foe');
-  assert.equal(g.state.bag.length, BAG_SIZE);
-  assert.ok(g.state.bag.includes(gem));
-  assert.ok((g.state.bank['bar-1'] ?? 0) > 50);
-  const old = g.state.gear.weapon;
-  g.wear(gem);
-  assert.equal(g.state.gear.weapon, gem);
-  assert.ok(old && g.state.bag.includes(old));
-  gem.locked = true;
-  assert.ok(itemWorth(gem) > itemWorth(old));
+test('elites are rare, tougher, and always leave something worth having', () => {
+  const g = champion();
+  g.setTask({ kind: 'field', field: 0 });
+  let foes = 0;
+  const drops: number[] = [];
+  g.on((e) => {
+    if (e.type === 'slain') foes++;
+    if (e.type === 'item' && !e.melted && g.state.act.foe === null) drops.push(e.item.rarity);
+  });
+  until(g, () => g.state.counts.elites >= 12, 40000);
+  const share = 12 / foes;
+  assert.ok(share > 1 / 260 && share < 1 / 25, `one in ${foes / 12}`);
+  assert.ok(drops.filter((r) => r >= 1).length >= 12);
+  const other = champion();
+  other.state.lured = true;
+  meet(other, 3, false);
+  assert.ok(other.state.act.foe?.elite, 'the tune brings one at once');
+  assert.ok(!other.state.lured);
 });
 
-test('village prices add up', () => {
+test('foes far below the hero teach nothing', () => {
+  const g = champion();
+  g.setTask({ kind: 'field', field: 0 });
+  const xp = g.state.xp.attack;
+  run(g, 300);
+  assert.equal(g.state.xp.attack, xp);
+  assert.ok(foeXp(14) > foeXp(0) * 50);
+});
+
+// ---- The village
+
+test('a building level costs gold and goods, more of both each time', () => {
+  const g = game();
+  g.state.gold = 1e6;
+  assert.ok(!build(g, 'beehive'), 'needs logs');
+  g.state.bank['log-1'] = 6;
+  assert.ok(build(g, 'beehive'));
+  assert.equal(g.state.bank['log-1'], 0);
+  assert.ok(g.derived.rate > 0);
+  BUILDINGS.forEach((_, index) => {
+    for (let level = 1; level < 50; level++) {
+      const sum = (l: number): number => buildingNeeds(index, l).reduce((a, x) => a + x.count * 1.5 ** Number(x.id.split('-')[1]), 0);
+      if ((level + 1) % 10 && level % 10) assert.ok(sum(level) >= sum(level - 1), `${index} ${level}`);
+    }
+  });
+});
+
+test('bells decide how far the village can grow', () => {
+  const g = game();
+  rich(g);
+  while (build(g, 'beehive'));
+  assert.equal(g.state.buildings.beehive, levelCap(0));
+  assert.equal(nextLevel(g, 'beehive'), null);
+  g.state.bosses[0] = 1;
+  g.changed();
+  assert.ok(build(g, 'beehive'));
+});
+
+test('crops grow by themselves, and feeding a house doubles it', () => {
   const g = game();
   g.state.gold = 1000;
-  const n = affordable(g, 'beehive');
-  assert.ok(buildingPrice(g, 'beehive', n) <= 1000 && buildingPrice(g, 'beehive', n + 1) > 1000);
-  let sum = 0;
-  const one = game();
-  one.state.gold = 1e9;
-  for (let i = 0; i < n; i++) {
-    sum += buildingPrice(one, 'beehive');
-    assert.ok(buyBuilding(one, 'beehive'));
-  }
-  assert.ok(Math.abs(sum - buildingPrice(g, 'beehive', n)) < 1e-6);
-  assert.ok(!buyWork(one, 'beehive'), 'needs logs');
-  one.state.bank['log-1'] = 100;
-  const before = one.derived.rate;
-  assert.ok(buyWork(one, 'beehive'));
-  assert.ok(Math.abs(one.derived.rate / before - 2) < 1e-9);
-  one.state.bank['bar-1'] = 10;
-  assert.ok(buyFitting(one, 'edge'));
+  assert.ok(!plant(g, 5, 0), 'that patch is not dug yet');
+  assert.ok(!plant(g, 0, 1), 'barley needs Farming 8');
+  assert.ok(plant(g, 0, 0));
+  run(g, 200);
+  assert.ok((g.state.patches[0]?.grown ?? 0) >= 1);
+  assert.ok(harvest(g, 0, true));
+  assert.ok((g.state.bank['crop-1'] ?? 0) >= 5);
+  g.state.buildings.beehive = 5;
+  g.changed();
+  const hungry = g.derived.rate;
+  g.tick();
+  assert.ok(Math.abs(g.derived.rate / hungry - 2) < 1e-9);
+  g.state.bank['crop-1'] = 0;
+  run(g, 121);
+  assert.equal(g.derived.rate, hungry);
 });
 
-test('a festival resets the village and nothing else', () => {
-  const g = champion();
-  g.state.buildings = { bakery: 30 };
-  g.state.works = { bakery: 2 };
-  assert.ok(!holdFestival(g));
-  g.state.earned = 27e7;
-  assert.equal(lanternsWaiting(g), 3);
-  const level = g.derived.totalLevel;
+test('ripe crops do not wait for ever', () => {
+  const g = game();
+  g.state.gold = 1000;
+  plant(g, 0, 0);
+  until(g, () => g.state.counts.harvested > 0, 600);
+  assert.ok((g.state.patches[0]?.grown ?? 1) < 1, 'and are sown again');
+});
+
+test('a festival takes what everybody brings, and nothing else', () => {
+  const g = game();
+  rich(g);
+  g.state.buildings = { bakery: 9 };
+  g.changed();
+  const price = festivalPrice(g);
+  assert.ok(price.goods.length === 3);
   assert.ok(holdFestival(g));
   assert.equal(g.state.lanterns, 3);
-  assert.deepEqual(g.state.buildings, {});
-  assert.equal(g.derived.totalLevel, level);
-  assert.ok(buyPerk(g, 'friends'));
-  assert.ok(!buyPerk(g, 'wicks'), 'only two lanterns left');
+  assert.equal(g.state.buildings.bakery, 9, 'the village stays');
+  assert.ok(buyWish(g, 'friends'));
+  assert.ok(!buyWish(g, 'glimmer'), 'only one lantern left');
+  const poor = game();
+  assert.ok(!holdFestival(poor));
 });
 
-test('secrets need their treasure and open once', () => {
+test('potions are drunk for as long as there are any, and no more at once than one can stand', () => {
   const g = game();
-  assert.ok(!openSecret(g, 0));
-  g.state.treasures.push('bomb');
-  assert.ok(openSecret(g, 0));
-  assert.ok(!openSecret(g, 0));
-  assert.equal(g.state.pieces, 1);
-  assert.equal(FIELDS.filter((f) => f.secret.gives === 'piece').length % 4, 0, 'pieces make whole hearts');
+  g.state.bank['potion-2'] = 2;
+  g.state.bank['potion-3'] = 2;
+  toggleDrink(g, 1);
+  toggleDrink(g, 2);
+  assert.deepEqual(g.state.drink, [2], 'one flask at first');
+  const guard = g.derived.guard;
+  g.tick();
+  assert.ok(g.derived.guard > guard * 1.1);
+  run(g, 610);
+  assert.equal(g.state.bank['potion-3'], 0);
+  assert.equal(g.state.flasks.length, 0);
 });
 
-test('wisps come only to those who watch, and pay', () => {
+// ---- Secrets
+
+test('spots need their treasure and open once', () => {
+  const g = game();
+  assert.ok(!openSpot(g, 'field-1'));
+  g.state.treasures.push('bomb', 'bow');
+  assert.ok(openSpot(g, 'field-1'));
+  assert.ok(!openSpot(g, 'field-1'));
+  assert.equal(g.state.pieces, 1);
+  assert.ok(openSpot(g, 'work-1'));
+  assert.deepEqual(g.state.songs, ['rain']);
+  assert.equal(SPOTS.filter((s) => s.gives === 'piece').length % 4, 0, 'pieces make whole hearts');
+});
+
+test('songs work for whoever gets the notes right, taught or not', () => {
+  const g = game();
+  assert.equal(play(g, SONGS.bells.notes), null, 'no pipe yet');
+  g.state.bosses[0] = 1;
+  g.changed();
+  assert.equal(play(g, '11111'), null);
+  assert.equal(play(g, `33${SONGS.hunt.notes}`), 'hunt');
+  assert.ok(g.state.lured && g.state.songs.includes('hunt'));
+  g.state.lured = false;
+  play(g, SONGS.hunt.notes);
+  assert.ok(!g.state.lured, 'it needs a rest');
+});
+
+test('no song hides inside another', () => {
+  for (const a of SONG_IDS) for (const b of SONG_IDS) if (a !== b) assert.ok(SONGS[a].notes !== SONGS[b].notes);
+  for (const id of SONG_IDS) assert.match(SONGS[id].notes, /^[1-5]{5}$/);
+});
+
+test('a treasure map ends where it says', () => {
+  const g = game();
+  g.state.map = { field: 0, x: 100, y: 90 };
+  assert.ok(!dig(g, 1, 100, 90));
+  assert.ok(!dig(g, 0, 130, 90));
+  assert.ok(dig(g, 0, 105, 95));
+  assert.equal(g.state.map, null);
+  assert.ok(g.state.bag.length >= 2);
+  assert.ok(g.state.found.length >= 1);
+  assert.ok(sellTrinkets(g) > 0);
+});
+
+test('odd deeds are noticed, once', () => {
+  const g = game();
+  g.state.gold = 1000;
+  for (let i = 0; i < 12; i++) gesture(g, 'hen');
+  assert.deepEqual(g.state.deeds, ['hens']);
+  assert.equal(g.state.hp, 1);
+  for (let i = 0; i < 30; i++) gesture(g, 'pet');
+  for (let i = 0; i < 5; i++) gesture(g, 'coin');
+  assert.deepEqual(g.state.deeds, ['hens', 'petting', 'wishing']);
+  run(g, 1801);
+  assert.ok(g.state.deeds.includes('dawdle'));
+  const wisdom = g.derived.stats.wisdom;
+  g.touch();
+  gesture(g, 'code');
+  assert.ok(g.derived.stats.wisdom > wisdom, 'every secret helps a little');
+  const events = g.state.deeds.length;
+  gesture(g, 'code');
+  assert.equal(g.state.deeds.length, events);
+});
+
+test('every deed can be done', () => {
+  const g = champion();
+  g.state.gold = 1e6;
+  for (let i = 0; i < 40; i++) for (const what of ['hen', 'pet', 'coin', 'rumour', 'lawn', 'code'] as const) gesture(g, what);
+  g.emit({ type: 'dressed' });
+  SLOTS.slice(0, 4).forEach((slot, i) => {
+    const old = g.state.gear[slot];
+    if (old) g.state.gear[slot] = { ...old, rarity: i as 0 | 1 | 2 | 3 };
+  });
+  g.emit({ type: 'dressed' });
+  for (let i = 0; i < 25; i++) g.emit({ type: 'burnt', id: 'meal-1' });
+  g.state.counts.deaths = 10;
+  g.emit({ type: 'down', elite: false });
+  g.emit({ type: 'harvest', tier: 0, count: 15, giant: true, byHand: true });
+  g.emit({ type: 'met', boss: true, elite: false, field: 2 });
+  for (let i = 0; i < 3; i++) g.emit({ type: 'blocked', heavy: true });
+  g.state.gear = { weapon: makeUnique(g, 'peeler') };
+  g.state.elites = FIELDS.map(() => 1);
+  g.state.hp = 5;
+  g.emit({ type: 'slain', field: 0, boss: false, elite: true, gold: 0 });
+  for (let i = 0; i < 10; i++) g.emit({ type: 'slain', field: 2, boss: true, elite: false, gold: 0 });
+  run(g, 1);
+  g.state.marks.still = 1799.95;
+  g.tick();
+  assert.deepEqual(
+    [...DEED_IDS].filter((id) => !g.state.deeds.includes(id)),
+    [],
+  );
+});
+
+test('wisps pay whoever catches them', () => {
   const g = game();
   until(g, () => g.state.wisp.left > 0, 400);
   assert.ok(catchWisp(g));
   assert.ok(!catchWisp(g));
-  const away = game();
-  catchUp(away, 3600);
-  assert.equal(away.state.wisp.left, 0);
 });
+
+// ---- Content
 
 test('every errand can be finished and pays', () => {
   const g = champion();
-  g.state.bosses = REGIONS.map(() => 25);
-  g.state.curios = FIELDS.map(() => 50);
-  g.state.secrets = FIELDS.map((_, i) => i);
-  g.state.pieces = 8;
-  g.state.xp.sword = 1e9;
-  for (const b of BUILDINGS) {
-    g.state.buildings[b.id] = 100;
-    g.state.works[b.id] = 4;
-  }
-  Object.assign(g.state.counts, { cut: 9, crafted: 9, cooked: 99, bounties: 9, festivals: 9 });
-  g.state.fittings.edge = 9;
+  const s = g.state;
+  s.bosses = REGIONS.map(() => 25);
+  s.elites = FIELDS.map(() => 1);
+  s.curios = FIELDS.map(() => 50);
+  s.spots = SPOTS.map((x) => x.room);
+  s.songs = [...SONG_IDS];
+  s.found = [...TRINKET_IDS];
+  s.pieces = 12;
+  s.xp.attack = 1e9;
+  for (const b of BUILDINGS) s.buildings[b.id] = 40;
+  for (const k of Object.keys(s.counts) as (keyof typeof s.counts)[]) s.counts[k] = 99;
+  s.tools.axe = 3;
   g.changed();
   while (claimQuest(g));
-  assert.equal(g.state.quest, QUESTS.length);
+  assert.equal(s.quest, QUESTS.length);
 });
 
 test('content is complete and consistent', () => {
   assert.equal(FIELDS.length, 15);
   assert.equal(DUNGEON.at(-1), 'boss');
-  assert.ok(DUNGEON.indexOf('chest') > 0);
   assert.equal(new Set(REGIONS.map((r) => r.dungeon.treasure)).size, 5);
-  for (const f of FIELDS) assert.ok(ABILITIES[f.secret.tool].opens, f.name);
-  for (let region = 0; region < 5; region++) assert.equal(Object.values(UNIQUES).filter((u) => u.region === region).length, 2);
+  for (const kind of MATERIAL_KINDS) assert.equal(MATERIAL_NAMES[kind].length, TIERS, kind);
+  assert.equal(POTIONS.length, TIERS);
+  assert.equal(BUILDINGS.length, TIERS, 'one crop for every building');
+  assert.deepEqual(
+    FIELDS.map((_, i) => tierOfField(i)),
+    [0, 0, 1, 2, 2, 3, 4, 4, 5, 6, 6, 7, 8, 8, 9],
+  );
+  for (const s of SPOTS) assert.ok(ABILITIES[s.tool].opens, s.room);
+  assert.equal(SECRETS, SPOTS.length + SONG_IDS.length + DEED_IDS.length);
+  for (const id of ENCHANT_IDS) assert.ok(ENCHANTS[id].slots.length > 0);
+  for (const kind of KINDS) assert.ok(Object.keys(KIND[kind].recipe).length > 0);
+  const elites = Object.values(UNIQUES).filter((u) => u.from === 'elite');
+  assert.deepEqual(
+    elites.map((u) => u.at).sort((a, b) => a - b),
+    FIELDS.map((_, i) => i),
+    'every elite has a piece of its own',
+  );
+  const used = new Set(Object.values(UNIQUES).map((u) => u.perk));
+  assert.deepEqual(
+    Object.keys(PERKS).filter((p) => !used.has(p as keyof typeof PERKS)),
+    [],
+  );
+  assert.equal(new Set(FIELDS.map((f) => f.elite.name)).size, 15);
+  assert.ok(RUMOURS.length >= 12, 'enough to hear a dozen');
   assert.equal(curioStars(0), 0);
   assert.equal(curioStars(50), 5);
-  assert.equal(materialId(JOBS.smelt.makes, 4), 'bar-5');
-  const g = game();
-  for (const id of Object.keys(UNIQUES)) assert.equal(makeUnique(g, id).rarity, 4);
 });

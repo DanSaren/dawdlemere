@@ -1,154 +1,196 @@
 /**
- * Plays the game by itself, the way a player with a day job would, and prints
- * when things happen: node tools/balance.ts [hours] [checks per hour] [seed]
+ * Plays the game by itself, the way a player with other things to do would,
+ * and prints when things happen: node tools/balance.ts [hours] [checks per hour] [seed]
+ * Hours are hours of the game running, since nothing happens while it is closed.
  */
 import { short, span } from '../src/core/format.ts';
-import { FITTING_IDS, KIND, SLOTS } from '../src/game/content/items.ts';
-import { FORGE, materialId, TIER_LEVEL } from '../src/game/content/materials.ts';
-import { BUILDINGS, FESTIVAL_PERKS } from '../src/game/content/village.ts';
-import { FIELDS, foeHp, foeThreat, REGIONS } from '../src/game/content/world.ts';
+import { ENCHANTS, rankAt } from '../src/game/content/enchants.ts';
+import { type Item, KIND, type Kind, SLOTS } from '../src/game/content/items.ts';
+import { JOBS, type JobId, materialId, materialOf, TOOL_IDS } from '../src/game/content/materials.ts';
+import { SPOTS } from '../src/game/content/secrets.ts';
+import { SKILL_IDS } from '../src/game/content/skills.ts';
+import { levelOf, regionOfTier, TIERS, tierOfField } from '../src/game/content/tiers.ts';
+import { BUILDINGS, WISHES } from '../src/game/content/village.ts';
+import { FIELDS, foeThreat, REGIONS } from '../src/game/content/world.ts';
 import { itemWorth } from '../src/game/derive.ts';
 import { Game } from '../src/game/game.ts';
+import { outlook } from '../src/game/odds.ts';
 import { newState, type Task } from '../src/game/state.ts';
-import { openSecret } from '../src/game/systems/finds.ts';
-import {
-  buildingPrice,
-  buyBuilding,
-  buyFitting,
-  buyPerk,
-  buyWork,
-  claimQuest,
-  holdFestival,
-  lanternsWaiting,
-  nextFitting,
-  nextWork,
-} from '../src/game/systems/trade.ts';
+import { plant } from '../src/game/systems/farm.ts';
+import { openSpot } from '../src/game/systems/finds.ts';
+import { interest, type Price, stock } from '../src/game/systems/growth.ts';
+import { bestInBag, sellTrinkets } from '../src/game/systems/loot.ts';
+import { enchant, enchantsFor } from '../src/game/systems/magic.ts';
+import { build, buyWish, claimQuest, festivalPrice, holdFestival, nextLevel } from '../src/game/systems/trade.ts';
+import { buyTool, nextTool, recipe } from '../src/game/systems/work.ts';
 
-const [hours = 72, checks = 6, seed = 1] = process.argv.slice(2).map(Number);
+const [hours = 60, checks = 8, seed = 1] = process.argv.slice(2).map(Number);
 const g = new Game(newState(seed));
 const s = g.state;
 const log = (text: string): void => console.log(`${span(s.time).padStart(9)}  ${text}`);
-const idleWork = { field: 0, wood: 0, mine: 0, fish: 0, smith: 0, cook: 0, dungeon: 0 };
+const spent: Record<string, number> = {};
 
-const seen = new Set<string>();
 g.on((e) => {
-  if (e.type === 'region')
-    log(
-      `**** ${REGIONS[e.region]?.dungeon.boss.name} falls. Lv ${Object.values(g.derived.levels).join('/')}  ${short(g.derived.rate)}/s  fittings ${FITTING_IDS.map((f) => s.fittings[f]).join('/')}`,
-    );
+  const levels = (): string => SKILL_IDS.map((id) => `${id} ${g.derived.levels[id]}`).join(', ');
+  if (e.type === 'region') log(`**** ${REGIONS[e.region]?.dungeon.boss.name} falls. ${levels()}`);
   if (e.type === 'key') log(`key ${e.region + 1}`);
-  if (e.type === 'opened') log(`open ${FIELDS[e.field]?.name}`);
-  if (e.type === 'item' && e.item.unique && !seen.has(e.item.unique)) log(`storied: ${seen.add(e.item.unique) && e.item.unique}`);
+  if (e.type === 'opened') log(`open ${FIELDS[e.field]?.name} (${g.derived.levels.attack}/${g.derived.levels.defence})`);
+  if (e.type === 'item' && e.item.unique) log(`legendary: ${e.item.unique}`);
   if (e.type === 'pet') log(`pet: ${e.id}`);
   if (e.type === 'festival') log(`festival +${e.lanterns}`);
+  if (e.type === 'item' && e.from === 'forge' && e.item.tier > (forged.get(e.item.kind) ?? -1)) forged.set(e.item.kind, e.item.tier);
 });
+const forged = new Map<Kind, number>();
 
-const stock = (id: string): number => s.bank[id] ?? 0;
-const reachable = (skill: 'wood' | 'mine' | 'fish' | 'smith' | 'cook'): number => {
+const { levels } = { levels: () => g.derived.levels };
+const reach = (skill: keyof ReturnType<typeof levels>): number => {
   let best = 0;
-  for (let t = 0; t < 5; t++) if (g.regionOpen(t) && g.derived.levels[skill] >= (TIER_LEVEL[t] as number)) best = t;
+  for (let t = 0; t < TIERS; t++) if (g.regionOpen(regionOfTier(t)) && levels()[skill] >= levelOf(t)) best = t;
   return best;
 };
 
+/** What to do to lay hands on some of a material, and how to become able to. */
+function toGet(id: string, count: number, depth = 0): Task | null {
+  if (stock(g, id) >= count || depth > 5) return null;
+  const { kind, tier } = materialOf(id);
+  if (!g.regionOpen(regionOfTier(tier))) return null;
+  if (kind === 'hide') {
+    const field = FIELDS.findIndex((_, i) => tierOfField(i) === tier);
+    return g.fieldOpen(field) ? { kind: 'field', field } : null;
+  }
+  if (kind === 'crop') return null;
+  const job = (Object.keys(JOBS) as JobId[]).find((j) => JOBS[j].makes === kind) as JobId;
+  const { skill, needs } = JOBS[job];
+  // Train on the best there is until the level is right.
+  const at = Math.min(tier, reach(skill));
+  if (at < tier && interest(g, skill, at) === 0) return null;
+  const batch = at < tier ? 30 : Math.max(1, count - stock(g, id));
+  for (const n of needs ?? []) {
+    const need = materialId(n.kind, at);
+    if (stock(g, need) >= n.count) continue;
+    return toGet(need, n.count * Math.min(40, batch), depth + 1);
+  }
+  const task: Task = { kind: 'job', job, tier: at };
+  return g.refusal(task) ? null : task;
+}
+function toPay(price: Price, patience: number): Task | null {
+  if (price.gold > s.gold + g.derived.rate * 600 * patience) return null;
+  for (const { id, count } of price.goods) {
+    const task = toGet(id, count);
+    if (task) return task;
+  }
+  return null;
+}
+
+const ARMOUR: Kind[] = ['sword', 'shield', 'plate', 'helm', 'boots', 'gloves', 'cloak'];
+
 function shop(): void {
-  while (claimQuest(g)) log(`errand ${s.quest}`);
+  while (claimQuest(g));
+  for (const item of bestInBag(g)) g.wear(item);
+  if (s.bag.length > 22) g.salvage(s.bag.filter((i) => !i.unique && itemWorth(i) < itemWorth(s.gear[KIND[i.kind].slot] ?? i) * 1.3));
+  if (Object.keys(s.trinkets).length) sellTrinkets(g);
+  for (const spot of SPOTS) if (spot.room.startsWith('field') ? g.fieldOpen(Number(spot.room.slice(6)) - 1) : true) openSpot(g, spot.room);
+  for (const id of TOOL_IDS) while (buyTool(g, id));
   for (const slot of SLOTS) {
-    const best = s.bag.filter((i) => KIND[i.kind].slot === slot).sort((a, b) => itemWorth(b) - itemWorth(a))[0];
-    const worn = s.gear[slot];
-    if (best && (!worn || itemWorth(best) > itemWorth(worn))) g.wear(best);
+    const item = s.gear[slot] as Item | undefined;
+    if (!item || (item.enchant && item.enchant.rank >= rankAt(levels().magic))) continue;
+    const id = enchantsFor(item).find((e) => ENCHANTS[e].level <= levels().magic);
+    if (id) enchant(g, item, id);
   }
-  if (s.bag.length > 20) g.meltDown(s.bag.filter((i) => !i.unique));
-  for (const id of FITTING_IDS) while ((nextFitting(g, id)?.gold ?? Infinity) < s.gold * 0.4 && buyFitting(g, id));
-  for (let i = 0; i < FIELDS.length; i++) openSecret(g, i);
-  for (let round = 0; round < 400; round++) {
-    for (const b of BUILDINGS) while (buyWork(g, b.id));
-    const best = BUILDINGS.map((b) => ({ id: b.id, pay: buildingPrice(g, b.id) / (g.derived.rates[b.id] as number) })).sort(
-      (a, b) => a.pay - b.pay,
-    )[0];
-    if (!best || !buyBuilding(g, best.id)) break;
-  }
-  if (lanternsWaiting(g) >= Math.max(10, s.lanterns) && holdFestival(g)) for (const p of FESTIVAL_PERKS) buyPerk(g, p.id);
+  for (const b of [...BUILDINGS].reverse()) while (build(g, b.id));
+  if (s.gold >= festivalPrice(g).gold * 2) holdFestival(g);
+  for (const w of WISHES) buyWish(g, w.id);
+  const crops = Math.min(reach('farm'), 9);
+  s.patches.forEach((p, i) => {
+    if (i < g.derived.patches && (p.crop < 0 || p.crop < crops - 3 || i % 4 !== p.crop % 4)) plant(g, i, Math.max(0, crops - (i % 4)));
+  });
+  s.drink = [9, 1, 2, 8].filter((t) => stock(g, materialId('potion', t)) > 0).slice(0, g.derived.flasks);
 }
 
-let deaths = 0;
-function choose(): Task {
-  const top = FIELDS.reduce((t, _, i) => (g.fieldOpen(i) ? i : t), 0);
-  const strength = g.derived.guard / foeThreat(top);
-  const region = Math.floor(top / 3);
-  const bars = reachable('smith');
-  const tooHard = s.counts.deaths > deaths + 1;
-  deaths = s.counts.deaths;
-  const food = stock(materialId('meal', reachable('cook')));
-  if (top === 0) return { kind: 'field', field: 0 };
-  if (food < 25)
-    return stock(materialId('fish', reachable('cook'))) >= 40
-      ? { kind: 'job', job: 'cook', tier: reachable('cook') }
-      : { kind: 'job', job: 'fish', tier: Math.min(reachable('fish'), reachable('cook')) };
-  if (g.dungeonOpen(region) && !s.bosses[region] && strength > 0.7 && !tooHard) return { kind: 'dungeon', region };
-  // Materials for the next fitting or improvement.
-  const wants = [
-    ...FITTING_IDS.map((f) => nextFitting(g, f)),
-    ...BUILDINGS.filter((b) => (s.buildings[b.id] ?? 0) >= (nextWork(g, b.id)?.at ?? 1e9)).map((b) => nextWork(g, b.id)),
-  ];
-  for (const w of wants) {
-    if (!w || w.gold > s.gold * 3 + g.derived.rate * 900 || stock(w.material) >= w.count) continue;
-    const tier = Number(w.material.slice(-1)) - 1;
-    if (w.material.startsWith('log')) {
-      const t: Task = { kind: 'job', job: 'wood', tier };
-      if (!g.refusal(t)) return t;
-      if (g.regionOpen(tier)) return { kind: 'job', job: 'wood', tier: reachable('wood') };
-      continue;
-    }
-    if (g.derived.levels.smith >= (TIER_LEVEL[tier] as number))
-      for (const t of [
-        { kind: 'job', job: 'smelt', tier },
-        stock(materialId('log', tier)) < 20 ? { kind: 'job', job: 'wood', tier } : { kind: 'job', job: 'mine', tier },
-      ] as Task[])
-        if (!g.refusal(t)) return t;
-    if (!g.regionOpen(tier)) continue;
-    if (g.derived.levels.smith < (TIER_LEVEL[tier] as number)) {
-      for (const t of [
-        { kind: 'job', job: 'smelt', tier: bars },
-        stock(materialId('log', bars)) < 20
-          ? { kind: 'job', job: 'wood', tier: bars }
-          : { kind: 'job', job: 'mine', tier: Math.min(bars, reachable('mine')) },
-      ] as Task[])
-        if (!g.refusal(t)) return t;
-    }
-    if (g.derived.levels.mine < (TIER_LEVEL[tier] as number)) return { kind: 'job', job: 'mine', tier: reachable('mine') };
-    if (g.derived.levels.wood < (TIER_LEVEL[tier] as number)) return { kind: 'job', job: 'wood', tier: reachable('wood') };
+function choose(): [string, Task] {
+  const field = g.furthest;
+  const region = Math.floor(field / 3);
+  const cook = reach('cook');
+  const food = Array.from({ length: TIERS }, (_, t) => stock(g, materialId('meal', t)) * (t >= cook - 1 ? 1 : 0.4)).reduce(
+    (a, b) => a + b,
+    0,
+  );
+  if (field === 0) return ['fight', { kind: 'field', field: 0 }];
+  if (food < 20) {
+    const task = toGet(materialId('meal', cook), stock(g, materialId('meal', cook)) + 30);
+    if (task) return ['food', task];
   }
-  if (stock(materialId('bar', bars)) >= FORGE.bars * 3 && s.time % 7 < 2)
-    return { kind: 'forge', item: (['sword', 'shield', 'tunic', 'hood', 'boots'] as const)[Math.floor(s.time % 5)] ?? 'sword', tier: bars };
-  let field = top;
-  while (field > 0 && (g.derived.guard / foeThreat(field) < 0.55 || (tooHard && field === top))) field--;
-  return { kind: 'field', field };
+  // Gear of the best metal for every place that lags behind it.
+  const smith = Math.min(reach('smith'), Math.max(reach('attack'), reach('defence')));
+  const wanted = Math.min(9, tierOfField(field));
+  for (const kind of ARMOUR) {
+    const worn = s.gear[KIND[kind].slot];
+    const tier = Math.min(wanted, Math.max(smith, 0));
+    if (worn && worn.tier >= tier) continue;
+    if (levels()[KIND[kind].needs ?? 'defence'] < levelOf(tier)) continue;
+    const task: Task = { kind: 'forge', item: kind, tier };
+    if (!g.refusal(task)) return ['forge', task];
+    for (const need of recipe(kind, tier)) {
+      const get = toGet(need.id, need.count);
+      if (get) return ['gear', get];
+    }
+  }
+  if (reach('smith') < wanted) {
+    const task = toGet(materialId('bar', wanted), 10);
+    if (task) return ['smith', task];
+  }
+  for (const id of TOOL_IDS) {
+    const order = nextTool(g, id);
+    if (!order || order.level > levels().smith) continue;
+    const task = toPay(order, 1);
+    if (task) return ['tools', task];
+  }
+  if (g.dungeonOpen(region) && !s.bosses[region] && outlook(g, region * 3 + 2, true).danger < 3 && s.time > sulk) {
+    sulk = s.time + 1800;
+    return ['dungeon', { kind: 'dungeon', region }];
+  }
+  if (Math.floor(s.time / 900) % 2 === 0) {
+    for (const b of BUILDINGS) {
+      const order = nextLevel(g, b.id);
+      const task = order && toPay(order, 2);
+      if (task) return ['build', task];
+    }
+    if (reach('magic') < wanted || levels().magic < 20) {
+      const task: Task = { kind: 'job', job: 'rune', tier: reach('magic') };
+      return ['magic', task];
+    }
+  }
+  let to = field;
+  while (to > 0 && outlook(g, to).danger > 1) to--;
+  return ['fight', { kind: 'field', field: to }];
 }
 
+let sulk = 0;
 let next = 0;
 let hour = 0;
+let what = 'fight';
 while (s.time < hours * 3600) {
-  if (s.time >= next) {
-    next += s.time < 3600 ? 60 : 3600 / checks;
+  if (s.time >= next && s.task.kind !== 'dungeon') {
+    next = s.time + (s.time < 7200 ? 60 : 3600 / checks);
     shop();
-    const task = choose();
+    const [why, task] = choose();
+    what = why;
     if (JSON.stringify(task) !== JSON.stringify(s.task)) g.setTask(task);
   }
-  const { task } = s;
-  idleWork[task.kind === 'job' ? (task.job === 'smelt' ? 'smith' : task.job) : task.kind === 'forge' ? 'smith' : task.kind] += 0.1;
+  spent[what] = (spent[what] ?? 0) + 0.1;
   g.tick();
   if (s.time > (hour + 1) * 3600) {
     hour++;
-    if (hour <= 6 || hour % 12 === 0) {
-      const top = FIELDS.reduce((t, _, i) => (g.fieldOpen(i) ? i : t), 0);
+    if (hour <= 4 || hour % 10 === 0) {
+      const top = g.furthest;
       log(
-        `     total ${g.derived.totalLevel} (${Object.values(g.derived.levels).join('/')})  gold ${short(s.gold)} +${short(g.derived.rate)}/s  atk ${short(g.derived.attack)} guard ${(g.derived.guard / foeThreat(top)).toFixed(2)}  hp ${g.derived.maxHp}  field ${top + 1} (${((foeHp(top) * g.derived.swing) / g.derived.attack).toFixed(1)}s)  deaths ${s.counts.deaths}  lanterns ${s.lanterns}`,
+        `  ${SKILL_IDS.map((id) => `${id.slice(0, 3)}${g.derived.levels[id]}`).join(' ')} | gold ${short(s.gold)} +${short(g.derived.rate * 60)}/min | field ${top + 1} ${outlook(g, top).seconds.toFixed(1)}s cost ${outlook(g, top).cost.toFixed(2)} guard ${(g.derived.guard / foeThreat(top)).toFixed(2)} hp ${g.derived.maxHp} | gear ${SLOTS.map((x) => s.gear[x]?.tier ?? '-').join('')} tools ${Object.values(s.tools).join('')} | houses ${Object.values(s.buildings).join('/')} | falls ${s.counts.deaths} elites ${s.counts.elites} maps ${s.map ? 1 : 0}`,
       );
     }
   }
 }
 console.log(
-  Object.entries(idleWork)
+  Object.entries(spent)
     .map(([k, v]) => `${k} ${span(v)}`)
     .join('  '),
 );

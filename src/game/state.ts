@@ -1,11 +1,13 @@
 import { ABILITY_IDS, type AbilityId } from './content/abilities.ts';
-import type { FittingId, Item, Kind, Slot } from './content/items.ts';
-import { FITTING_IDS } from './content/items.ts';
+import type { Item, Kind, Slot } from './content/items.ts';
+import { type JobId, TOOL_IDS, type ToolId } from './content/materials.ts';
+import type { DeedId, SongId } from './content/secrets.ts';
 import { SKILL_IDS, type SkillId } from './content/skills.ts';
+import { PATCHES } from './content/village.ts';
 import { FIELDS, REGIONS } from './content/world.ts';
 
-export const SAVE_VERSION = 1;
-export const BAG_SIZE = 28;
+export const SAVE_VERSION = 2;
+export const BAG_SIZE = 35;
 
 export type Stance = 'bold' | 'even' | 'wary';
 
@@ -13,13 +15,14 @@ export type Stance = 'bold' | 'even' | 'wary';
 export type Task =
   | { readonly kind: 'field'; readonly field: number }
   | { readonly kind: 'dungeon'; readonly region: number }
-  | { readonly kind: 'job'; readonly job: 'wood' | 'mine' | 'fish' | 'smelt' | 'cook'; readonly tier: number }
+  | { readonly kind: 'job'; readonly job: JobId; readonly tier: number }
   | { readonly kind: 'forge'; readonly item: Kind; readonly tier: number };
 
 export interface Foe {
   /** The field it belongs to; for guardians, the last field of the region. */
   readonly field: number;
   readonly boss: boolean;
+  readonly elite: boolean;
   readonly max: number;
   hp: number;
   swing: number;
@@ -44,18 +47,29 @@ export interface Act {
   pause: number;
   chew: number;
   blows: number;
+  /** Heavy blows stopped in this fight. */
+  held: number;
 }
 
-export type BuffId = 'hurry' | 'fortune' | 'bounty';
+export type BuffId = 'hurry' | 'fortune' | 'bounty' | 'reel' | 'festival';
+
+/** A piece of the field behind the houses. */
+export interface Patch {
+  /** Tier of the crop, or -1 for bare earth. */
+  crop: number;
+  /** From 0 to 1. */
+  grown: number;
+  giant?: boolean;
+}
 
 export interface State {
   version: number;
   seed: number;
-  /** Seconds this hero has lived, played or not. */
+  /** Seconds this hero has been played. The world stands still while the game is closed. */
   time: number;
-  /** When it was saved, in milliseconds since 1970. */
-  saved: number;
   gold: number;
+  /** All the gold that ever came in. */
+  earned: number;
   xp: Record<SkillId, number>;
   hp: number;
   gear: Partial<Record<Slot, Item>>;
@@ -63,7 +77,8 @@ export interface State {
   nextItem: number;
   stance: Stance;
   bank: Record<string, number>;
-  fittings: Record<FittingId, number>;
+  /** Tier of each tool. */
+  tools: Record<ToolId, number>;
   task: Task;
   /** The last thing done out of doors, to go back to. */
   last: Task;
@@ -72,39 +87,70 @@ export interface State {
   auto: Record<AbilityId, boolean>;
   kills: number[];
   bosses: number[];
+  elites: number[];
   curios: number[];
   treasures: AbilityId[];
-  secrets: number[];
+
+  // ---- Secrets
+  spots: string[];
+  songs: SongId[];
+  /** Seconds until each song works again. */
+  rests: Partial<Record<SongId, number>>;
+  deeds: DeedId[];
+  /** Small counters that only the deeds care about. */
+  marks: Record<string, number>;
+  /** Where the treasure map in the pocket leads. */
+  map: { readonly field: number; readonly x: number; readonly y: number } | null;
+  /** Trinkets in the pockets, and all that were ever found. */
+  trinkets: Record<string, number>;
+  found: string[];
+  /** The next foe is an elite: somebody played the right tune. */
+  lured: boolean;
+
   pieces: number;
   bottles: number;
   fairies: number;
   uniques: string[];
   pets: string[];
   pet: string | null;
+
+  // ---- The village
   buildings: Record<string, number>;
-  /** Improvements done, per building. */
-  works: Record<string, number>;
-  /** Gold the village and the hero made since the last festival. */
-  earned: number;
+  /** Seconds each building is still supplied, and whether it may take from the stores. */
+  supply: Record<string, number>;
+  feed: Record<string, boolean>;
+  patches: Patch[];
   lanterns: number;
   spent: number;
-  perks: string[];
+  wishes: string[];
+
   buffs: Partial<Record<BuffId, number>>;
+  /** Potions at work, and those to be opened whenever there is room. */
+  flasks: { tier: number; left: number }[];
+  drink: number[];
+  /** Seconds until a fall can be shrugged off again. */
+  phoenix: number;
   wisp: { next: number; left: number };
   bounty: { field: number; need: number; have: number } | null;
   quest: number;
   counts: {
     kills: number;
+    elites: number;
     deaths: number;
     crafted: number;
+    enchanted: number;
     gathered: number;
+    harvested: number;
     cooked: number;
+    brewed: number;
+    drunk: number;
     wisps: number;
     blocks: number;
     bounties: number;
     festivals: number;
     weak: number;
     cut: number;
+    maps: number;
   };
   options: { salvage: number; repeat: boolean };
 }
@@ -121,6 +167,7 @@ export const newAct = (): Act => ({
   pause: 0,
   chew: 0,
   blows: 0,
+  held: 0,
 });
 
 const record = <K extends string, V>(keys: readonly K[], value: (k: K) => V): Record<K, V> =>
@@ -132,19 +179,19 @@ export function newState(seed = 1): State {
     version: SAVE_VERSION,
     seed,
     time: 0,
-    saved: 0,
     gold: 0,
+    earned: 0,
     xp: record(SKILL_IDS, () => 0),
     hp: 30,
     gear: {
-      weapon: { id: 1, kind: 'sword', level: 1, rarity: 0, stats: {} },
-      tunic: { id: 2, kind: 'tunic', level: 1, rarity: 0, stats: {} },
+      weapon: { id: 1, kind: 'sword', tier: 0, rarity: 0, stats: {} },
+      body: { id: 2, kind: 'tunic', tier: 0, rarity: 0, stats: {} },
     },
     bag: [],
     nextItem: 3,
     stance: 'even',
     bank: { 'meal-1': 5 },
-    fittings: record(FITTING_IDS, () => 0),
+    tools: record(TOOL_IDS, () => 0),
     task: start,
     last: start,
     act: newAct(),
@@ -152,9 +199,18 @@ export function newState(seed = 1): State {
     auto: record(ABILITY_IDS, (id) => id !== 'shield'),
     kills: FIELDS.map(() => 0),
     bosses: REGIONS.map(() => 0),
+    elites: FIELDS.map(() => 0),
     curios: FIELDS.map(() => 0),
     treasures: [],
-    secrets: [],
+    spots: [],
+    songs: [],
+    rests: {},
+    deeds: [],
+    marks: {},
+    map: null,
+    trinkets: {},
+    found: [],
+    lured: false,
     pieces: 0,
     bottles: 0,
     fairies: 0,
@@ -162,16 +218,38 @@ export function newState(seed = 1): State {
     pets: [],
     pet: null,
     buildings: {},
-    works: {},
-    earned: 0,
+    supply: {},
+    feed: {},
+    patches: Array.from({ length: PATCHES }, () => ({ crop: -1, grown: 0 })),
     lanterns: 0,
     spent: 0,
-    perks: [],
+    wishes: [],
     buffs: {},
+    flasks: [],
+    drink: [],
+    phoenix: 0,
     wisp: { next: 75, left: 0 },
     bounty: null,
     quest: 0,
-    counts: { kills: 0, deaths: 0, crafted: 0, gathered: 0, cooked: 0, wisps: 0, blocks: 0, bounties: 0, festivals: 0, weak: 0, cut: 0 },
+    counts: {
+      kills: 0,
+      elites: 0,
+      deaths: 0,
+      crafted: 0,
+      enchanted: 0,
+      gathered: 0,
+      harvested: 0,
+      cooked: 0,
+      brewed: 0,
+      drunk: 0,
+      wisps: 0,
+      blocks: 0,
+      bounties: 0,
+      festivals: 0,
+      weak: 0,
+      cut: 0,
+      maps: 0,
+    },
     options: { salvage: 0, repeat: false },
   };
 }

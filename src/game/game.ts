@@ -1,18 +1,24 @@
 import { whole } from '../core/rng.ts';
 import { ABILITIES, type AbilityId } from './content/abilities.ts';
 import { type Item, KIND, type Slot } from './content/items.ts';
-import { JOBS, TIER_LEVEL } from './content/materials.ts';
+import { JOBS } from './content/materials.ts';
+import type { SongId } from './content/secrets.ts';
+import { SKILLS } from './content/skills.ts';
+import { levelOf, regionOfTier } from './content/tiers.ts';
 import { DUNGEON, FIELDS, FIELDS_PER_REGION, type Field, REGIONS, regionOf } from './content/world.ts';
-import { type Derived, derive } from './derive.ts';
+import { canWear, type Derived, derive } from './derive.ts';
 import type { GameEvent, Listener } from './events.ts';
 import { type BuffId, newAct, type State, type Task } from './state.ts';
 import { fight, meet } from './systems/combat.ts';
+import { idle, witness } from './systems/deeds.ts';
+import { farmTick } from './systems/farm.ts';
 import { drift } from './systems/finds.ts';
 import { earn } from './systems/growth.ts';
-import { lootChest, melt } from './systems/loot.ts';
+import { lootChest, salvage } from './systems/loot.ts';
+import { potionTick } from './systems/magic.ts';
 import { missing, work, workTime } from './systems/work.ts';
 
-/** The game moves in steps of a tenth of a second, whether it is being watched or catching up. */
+/** The game moves in steps of a tenth of a second, whoever turns the clock. */
 export const TICK = 0.1;
 const CHEST_TIME = 2.2;
 
@@ -22,8 +28,6 @@ const CHEST_TIME = 2.2;
  */
 export class Game {
   readonly state: State;
-  /** While catching up, nobody is looking: no wisps drift by. */
-  watched = true;
   private cache: Derived | null = null;
   private readonly listeners = new Set<Listener>();
 
@@ -47,6 +51,7 @@ export class Game {
   }
 
   emit(event: GameEvent): void {
+    witness(this, event);
     for (const listener of this.listeners) listener(event);
   }
 
@@ -62,6 +67,13 @@ export class Game {
     return region === 0 || (this.state.bosses[region - 1] as number) > 0;
   }
 
+  /** The furthest field the hero can go to. */
+  get furthest(): number {
+    let field = 0;
+    while (field + 1 < FIELDS.length && this.fieldOpen(field + 1)) field++;
+    return field;
+  }
+
   dungeonOpen(region: number): boolean {
     const last = region * FIELDS_PER_REGION + FIELDS_PER_REGION - 1;
     return this.regionOpen(region) && (this.state.kills[last] as number) >= (FIELDS[last] as Field).clear;
@@ -72,9 +84,9 @@ export class Game {
     if (task.kind === 'field') return this.fieldOpen(task.field) ? null : 'The way there is not open yet';
     if (task.kind === 'dungeon') return this.dungeonOpen(task.region) ? null : `Needs the ${REGIONS[task.region]?.dungeon.key}`;
     const skill = task.kind === 'forge' ? 'smith' : JOBS[task.job].skill;
-    const need = TIER_LEVEL[task.tier] as number;
-    if (this.derived.levels[skill] < need) return `Needs level ${need}`;
-    if (!this.regionOpen(task.tier)) return `Found in ${REGIONS[task.tier]?.name}`;
+    const need = levelOf(task.tier);
+    if (this.derived.levels[skill] < need) return `Needs ${SKILLS[skill].name} ${need}`;
+    if (!this.regionOpen(regionOfTier(task.tier))) return `Found in ${REGIONS[regionOfTier(task.tier)]?.name}`;
     const lacks = missing(this, task);
     return lacks && `Needs ${lacks}`;
   }
@@ -93,10 +105,10 @@ export class Game {
     return true;
   }
 
-  wear(item: Item): void {
+  wear(item: Item): boolean {
     const { bag, gear } = this.state;
     const at = bag.indexOf(item);
-    if (at < 0) return;
+    if (at < 0 || !canWear(this.derived.levels, item)) return false;
     const slot = KIND[item.kind].slot;
     const old = gear[slot];
     if (old) bag[at] = old;
@@ -104,6 +116,8 @@ export class Game {
     gear[slot] = item;
     this.changed();
     this.state.hp = Math.min(this.state.hp, this.derived.maxHp);
+    this.emit({ type: 'dressed' });
+    return true;
   }
 
   takeOff(slot: Slot): void {
@@ -112,27 +126,38 @@ export class Game {
     delete this.state.gear[slot];
     this.state.bag.push(item);
     this.changed();
+    this.emit({ type: 'dressed' });
   }
 
-  meltDown(items: readonly Item[]): void {
+  /** Takes pieces from the bag apart. What was marked to keep stays. */
+  salvage(items: readonly Item[]): void {
     const { bag } = this.state;
     for (const item of items) {
       const at = bag.indexOf(item);
       if (at < 0 || item.locked) continue;
       bag.splice(at, 1);
-      melt(this, item);
+      salvage(this, item);
     }
   }
 
+  cooldown(id: AbilityId): number {
+    const { spell, cooldown } = ABILITIES[id];
+    return cooldown * this.derived.cooldown * (spell && this.derived.perks.has('archmage') ? 0.5 : 1);
+  }
   ready(id: AbilityId): number {
-    return 1 - Math.max(0, this.state.cooldowns[id] ?? 0) / (ABILITIES[id].cooldown * this.derived.cooldown);
+    return 1 - Math.max(0, this.state.cooldowns[id] ?? 0) / this.cooldown(id);
+  }
+
+  /** Somebody is there and wants something. */
+  touch(): void {
+    this.state.marks.still = 0;
   }
 
   // ---- Time
 
   tick(dt = TICK): void {
     const { state } = this;
-    const { act, buffs, cooldowns } = state;
+    const { act, buffs, cooldowns, rests } = state;
     state.time += dt;
     earn(this, this.derived.rate * dt);
     for (const id in buffs) {
@@ -144,9 +169,14 @@ export class Game {
       }
     }
     for (const id in cooldowns) if ((cooldowns[id as AbilityId] as number) > 0) (cooldowns[id as AbilityId] as number) -= dt;
+    for (const id in rests) if ((rests[id as SongId] as number) > 0) (rests[id as SongId] as number) -= dt;
+    if (state.phoenix > 0) state.phoenix -= dt;
     if (act.shield > 0) act.shield -= dt;
     if (act.chew > 0) act.chew -= dt;
-    if (this.watched) drift(this, dt);
+    drift(this, dt);
+    idle(this, dt);
+    farmTick(this, dt);
+    potionTick(this, dt);
     this.mend(dt);
 
     if (act.phase === 'fight') {
@@ -162,8 +192,9 @@ export class Game {
   private mend(dt: number): void {
     const { state, derived } = this;
     if (state.hp >= derived.maxHp) return;
-    const pace = state.act.phase === 'fight' ? 1 : state.act.phase === 'down' ? 0 : 5;
-    state.hp = Math.min(derived.maxHp, state.hp + derived.maxHp * (0.004 + 0.0001 * derived.levels.vigor) * pace * dt);
+    const rest = derived.perks.has('sleepless') ? 15 : 5;
+    const pace = state.act.phase === 'fight' ? 1 : state.act.phase === 'down' ? 0 : rest;
+    state.hp = Math.min(derived.maxHp, state.hp + derived.maxHp * derived.regrow * pace * dt);
   }
 
   private stroll(): void {
@@ -217,7 +248,7 @@ export class Game {
   private openChest(region: number): void {
     const { treasure } = (REGIONS[region] as (typeof REGIONS)[number]).dungeon;
     this.emit({ type: 'chest', region });
-    if (this.state.treasures.includes(treasure)) lootChest(this, region * FIELDS_PER_REGION + 3, 'chest');
+    if (this.state.treasures.includes(treasure)) lootChest(this, region * 2 + 1, 'chest');
     else {
       this.state.treasures.push(treasure);
       this.changed();

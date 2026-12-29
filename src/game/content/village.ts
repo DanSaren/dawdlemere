@@ -1,122 +1,180 @@
+import { materialId } from './materials.ts';
+
 export interface Building {
   readonly id: string;
   readonly name: string;
+  /** Gold for the first level. */
   readonly price: number;
-  /** Gold per second from one of them. */
+  /** Gold a minute for each level. */
   readonly makes: number;
+  /** What it does for the hero, and how much of it each level brings. */
+  readonly gift: { readonly text: string; readonly per: number };
   readonly text: string;
-  /** One improvement for each milestone. */
-  readonly works: readonly [string, string, string, string];
+  /** Names of the extensions, one for every tenth level. */
+  readonly parts: readonly [string, string, string, string, string];
 }
 
-export const GROWTH = 1.15;
-export const MILESTONES = [10, 25, 50, 100] as const;
-/** Price of an improvement, as a multiple of the building's first price. */
-export const WORK_PRICE = [30, 260, 9000, 1e7] as const;
-export const WORK_MATERIALS = [10, 25, 60, 150] as const;
+/** Each level costs this much more gold than the last. */
+export const GROWTH = 1.19;
+/** Levels that build on one tier of wood or metal before the next is needed. */
+export const BAND = 5;
+/** Levels a village may reach: more with each bell that rings again. */
+export const levelCap = (bells: number): number => 10 + bells * 8;
 
 export const BUILDINGS: readonly Building[] = [
   {
     id: 'beehive',
     name: 'Beehive',
-    price: 15,
-    makes: 0.2,
+    price: 25,
+    makes: 1.2,
+    gift: { text: 'healing from meals', per: 0.02 },
     text: 'The bees never noticed the bells had stopped.',
-    works: ['Second Queen', 'Clover Contract', 'Night Shift Bees', 'Royal Jelly by Post'],
+    parts: ['Second Queen', 'Clover Contract', 'Night Shift Bees', 'Royal Jelly by Post', 'A Hum You Can Lean On'],
   },
   {
     id: 'henhouse',
     name: 'Henhouse',
-    price: 110,
-    makes: 1.2,
+    price: 90,
+    makes: 2.4,
+    gift: { text: 'health', per: 0.006 },
     text: 'Do not pick up the hens. Really.',
-    works: ['Softer Straw', 'A Rooster With Opinions', 'Golden Yolks', 'The Hens Unionise'],
+    parts: ['Softer Straw', 'A Rooster With Opinions', 'Golden Yolks', 'The Hens Unionise', 'Egg Futures'],
   },
   {
     id: 'plot',
     name: 'Vegetable Plot',
-    price: 950,
-    makes: 7,
+    price: 240,
+    makes: 4,
+    gift: { text: 'faster growth of crops', per: 0.02 },
     text: 'All turnips accounted for. Most mornings.',
-    works: ['Fences That Work', 'Compost Heap', 'Talking to the Leeks', 'Prize Pumpkin Season'],
+    parts: ['Fences That Work', 'Compost Heap', 'Talking to the Leeks', 'Prize Pumpkin Season', 'A Scarecrow With Tenure'],
   },
   {
     id: 'windmill',
     name: 'Windmill',
-    price: 9.5e3,
-    makes: 40,
+    price: 900,
+    makes: 7,
+    gift: { text: 'working speed', per: 0.005 },
     text: 'Runs on wind and complaints about the wind.',
-    works: ['Mended Sails', 'Heavier Stones', 'Wind From Both Sides', 'The Miller Sleeps In It'],
+    parts: ['Mended Sails', 'Heavier Stones', 'Wind From Both Sides', 'The Miller Sleeps In It', 'Wind on Credit'],
   },
   {
     id: 'bakery',
     name: 'Bakery',
-    price: 1.0e5,
-    makes: 210,
+    price: 3.2e3,
+    makes: 12,
+    gift: { text: 'chance of a second meal from every pot', per: 0.008 },
     text: 'Tomorrow’s bread, today. Yesterday’s bread, half price.',
-    works: ['Sourdough Named Agnes', 'Double Oven', 'Butter, Properly', 'Queue Around the Mere'],
+    parts: ['Sourdough Named Agnes', 'Double Oven', 'Butter, Properly', 'Queue Around the Mere', 'The Secret Is More Butter'],
   },
   {
     id: 'fishmonger',
     name: 'Fishmonger',
-    price: 1.2e6,
-    makes: 1250,
+    price: 1e4,
+    makes: 20,
+    gift: { text: 'chance of finding two of anything you gather', per: 0.005 },
     text: 'So fresh it argued about the price.',
-    works: ['Ice From Bellfrost', 'Louder Shouting', 'Whole Fish, Half Price', 'A Cat on the Payroll'],
+    parts: ['Ice From Bellfrost', 'Louder Shouting', 'Whole Fish, Half Price', 'A Cat on the Payroll', 'The Cat Runs It Now'],
   },
   {
     id: 'alehouse',
     name: 'The Idle Oar',
-    price: 1.5e7,
-    makes: 7800,
+    price: 2.8e4,
+    makes: 32,
+    gift: { text: 'more elites, from all the talk', per: 0.015 },
     text: 'Closing time was a bell. So it does not close.',
-    works: ['Darts Night', 'Cellar Extension', 'The Good Barrel', 'Songs With All the Verses'],
+    parts: ['Darts Night', 'Cellar Extension', 'The Good Barrel', 'Songs With All the Verses', 'A Better Barrel'],
   },
   {
     id: 'clockmaker',
     name: 'Clockmaker',
-    price: 2e8,
-    makes: 50000,
+    price: 7.5e4,
+    makes: 50,
+    gift: { text: 'experience', per: 0.005 },
     text: 'Eleven clocks, eleven opinions.',
-    works: ['Agreeing on Noon', 'Smaller Screws', 'A Cuckoo With Range', 'The Thirteenth Hour'],
+    parts: ['Agreeing on Noon', 'Smaller Screws', 'A Cuckoo With Range', 'The Thirteenth Hour', 'Time and a Half'],
   },
   {
     id: 'observatory',
     name: 'Observatory',
-    price: 2.8e9,
-    makes: 340000,
+    price: 1.9e5,
+    makes: 78,
+    gift: { text: 'luck', per: 0.012 },
     text: 'Counts the stars nightly. Always one short.',
-    works: ['Longer Telescope', 'Shorter Astronomer', 'Star Insurance', 'Finding the Missing One'],
+    parts: ['Longer Telescope', 'Shorter Astronomer', 'Star Insurance', 'Finding the Missing One', 'Naming It Agnes'],
   },
   {
     id: 'foundry',
     name: 'Bell Foundry',
-    price: 4.2e10,
-    makes: 2.4e6,
+    price: 4.5e5,
+    makes: 120,
+    gift: { text: 'damage', per: 0.008 },
     text: 'Somebody ought to have a spare.',
-    works: ['Hotter Fire', 'Perfect Pitch', 'Casting by Moonlight', 'The Sixth Bell'],
+    parts: ['Hotter Fire', 'Perfect Pitch', 'Casting by Moonlight', 'The Sixth Bell', 'Nobody Mentions a Seventh'],
   },
 ];
+export const BUILDING_IDS = BUILDINGS.map((b) => b.id);
 
-export interface FestivalPerk {
+/** What the next level of a building is made of: logs for one, bars for its neighbour, both for an extension. */
+export function buildingNeeds(index: number, level: number): { id: string; count: number }[] {
+  const tier = Math.min(9, index + Math.floor(level / BAND));
+  const extension = (level + 1) % 10 === 0;
+  const logs = { id: materialId('log', tier), count: 6 + level * 2 };
+  const bars = { id: materialId('bar', tier), count: 2 + Math.floor(level * 0.7) };
+  return extension ? [logs, bars] : index % 2 ? [bars] : [logs];
+}
+
+// ---- Feeding: every building has a crop it runs better on
+
+/** One crop keeps its building supplied for this many seconds. */
+export const SUPPLY_TIME = 120;
+/** What supply does for the gold and for the gift. */
+export const SUPPLIED = { gold: 2, gift: 1.5 } as const;
+
+// ---- The field behind the houses
+
+export const PATCHES = 8;
+export const patchesOpen = (plot: number): number => Math.min(PATCHES, 2 + Math.floor(plot / 5));
+export const growTime = (tier: number): number => 150 * 1.24 ** tier;
+export const seedPrice = (tier: number): number => Math.round(4 * 1.6 ** tier);
+export const HARVEST = 3;
+/** Picked by hand while someone is looking, a crop gives this much more, and now and then a giant. */
+export const HAND_PICKED = 2;
+export const GIANT = { odds: 1 / 24, crops: 12 } as const;
+
+// ---- The Lantern Festival: everybody brings something
+
+export const festivalNeeds = (held: number): { gold: number; goods: { id: string; count: number }[] } => {
+  const tier = Math.min(9, Math.floor(held * 0.8));
+  return {
+    gold: Math.round(700 * 1.85 ** held),
+    goods: [
+      { id: materialId('meal', tier), count: 12 + held * 3 },
+      { id: materialId('crop', tier), count: 10 + held * 2 },
+      { id: materialId('log', tier), count: 30 + held * 5 },
+    ],
+  };
+};
+export const festivalLanterns = (held: number): number => 3 + held;
+export const FESTIVAL_TIME = 1800;
+
+export interface Wish {
   readonly id: string;
   readonly name: string;
   readonly price: number;
   readonly text: string;
 }
-export const FESTIVAL_PERKS: readonly FestivalPerk[] = [
-  { id: 'friends', name: 'Old Friends', price: 1, text: 'Every new village starts with 10 beehives and 5 henhouses' },
-  { id: 'wicks', name: 'Long Wicks', price: 3, text: 'The hero keeps going for 24 hours while the game is closed, not 12' },
-  { id: 'glimmer', name: 'Jars With Holes', price: 6, text: 'Wisps come 40% more often' },
-  { id: 'fare', name: 'Festival Fare', price: 10, text: 'Meals heal 30% more' },
-  { id: 'shoes', name: 'Dancing Shoes', price: 16, text: '10% swifter in everything' },
-  { id: 'wishes', name: 'Paper Wishes', price: 25, text: '20% more luck' },
-  { id: 'fireworks', name: 'Fireworks', price: 40, text: 'Abilities hit 35% harder' },
-  { id: 'table', name: 'The Long Table', price: 60, text: '25% more experience' },
-  { id: 'fiddlers', name: 'Nine Fiddlers', price: 90, text: 'The village earns half as much again' },
-  { id: 'masks', name: 'Masked Dance', price: 140, text: '30% more damage to guardians' },
+export const WISHES: readonly Wish[] = [
+  { id: 'friends', name: 'Old Friends', price: 2, text: 'Building takes a tenth less gold and goods' },
+  { id: 'wicks', name: 'Long Wicks', price: 3, text: 'Potions and gifts from wisps last half as long again' },
+  { id: 'glimmer', name: 'Jars With Holes', price: 5, text: 'Wisps come 40% more often' },
+  { id: 'fare', name: 'Festival Fare', price: 7, text: 'Meals heal 30% more' },
+  { id: 'shoes', name: 'Dancing Shoes', price: 10, text: '6% swifter in everything' },
+  { id: 'wishes', name: 'Paper Wishes', price: 14, text: '20% more luck' },
+  { id: 'fireworks', name: 'Fireworks', price: 18, text: 'Abilities hit 35% harder' },
+  { id: 'table', name: 'The Long Table', price: 24, text: '12% more experience' },
+  { id: 'fiddlers', name: 'Nine Fiddlers', price: 30, text: 'The village earns half as much again' },
+  { id: 'masks', name: 'Masked Dance', price: 38, text: '30% more damage to guardians and elites' },
 ];
 /** Each lantern ever lit brightens the village by this much. */
 export const LANTERN_BONUS = 0.02;
-/** Gold behind the first lantern. Eight times as much makes two, a thousand times ten. */
-export const LANTERN_PRICE = 1e7;
