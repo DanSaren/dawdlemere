@@ -1,8 +1,7 @@
-import type { AbilityId } from '../game/content/abilities.ts';
+import { type AbilityId, ARTS, type Arm } from '../game/content/abilities.ts';
 import { RUMOURS, type Spot, spotIn } from '../game/content/secrets.ts';
-import { APPROACH } from '../game/content/spells.ts';
 import { BUILDINGS, type Building } from '../game/content/village.ts';
-import { BOSS, FIELDS, type Field, REGIONS, type Region } from '../game/content/world.ts';
+import { FIELDS, type Field, REGIONS, type Region } from '../game/content/world.ts';
 import { isMage } from '../game/derive.ts';
 import type { GameEvent } from '../game/events.ts';
 import type { Game } from '../game/game.ts';
@@ -12,6 +11,7 @@ import { type Gesture, gesture } from '../game/systems/deeds.ts';
 import { harvest } from '../game/systems/farm.ts';
 import { catchWisp, cut, dig, openSpot } from '../game/systems/finds.ts';
 import { Ambience } from './ambience.ts';
+import { Arts } from './arts.ts';
 import { type Atlas, FINE, halfAgain, isSprite, type SpriteName, setGrid, sheet, snap } from './atlas.ts';
 import { Creature } from './creature.ts';
 import { Effects } from './effects.ts';
@@ -53,8 +53,21 @@ const BLADES: Partial<Record<string, string>> = { forest: '#9ba850', hills: '#e8
 const BOSS_SPOT = [126, 92] as const;
 const CHEST_SPOT = [120, 86] as const;
 const THROWN = 0.28;
-/** Seconds a foe takes to cross the last stretch when it strikes. */
-const DASH = 0.26;
+/** For measuring up a place before anybody has turned up in it. */
+const NOBODY: Foe = {
+  field: 0,
+  boss: false,
+  elite: false,
+  max: 1,
+  hp: 1,
+  swing: 0,
+  blows: 0,
+  windup: 0,
+  reach: 0,
+  stun: 0,
+  burn: 0,
+  burnPower: 0,
+};
 
 /**
  * Draws what the game says is happening. It keeps its own small life, such as
@@ -82,11 +95,15 @@ export class Scene {
   private readonly stage = new Stage();
   private readonly hero: Performer;
   private readonly spells: Spells;
-  /** Where the hero has taken up position to cast, and how far off the foe was a moment ago. */
-  private post: { x: number; y: number; way: Way } | null = null;
+  private readonly arts: Arts;
+  /** Where the hero has taken up position for this fight. */
+  private post: readonly [number, number] | null = null;
   private reach = 0;
-  private stung = false;
+  /** Seconds the hero still watches what the last blow did. */
+  private settle = 0;
   private flight = 0;
+  /** The same for the special move that is under way. */
+  private landing = 0;
   private staged: CanvasImageSource | null = null;
 
   private name = '';
@@ -129,6 +146,7 @@ export class Scene {
     this.hero = new Performer(atlas, this.effects, this.wild, game);
     this.hero.struck = (job, cue) => this.landed(job, cue);
     this.spells = new Spells(atlas, this.effects);
+    this.arts = new Arts(atlas, this.effects, this.hero);
     game.on((e) => this.hear(e));
   }
 
@@ -201,9 +219,10 @@ export class Scene {
         if (!foe) break;
         const { x } = foe;
         // Magic is still in the air when the game already knows how it ends.
-        const wait = e.by === 'bomb' || e.by === 'bow' ? THROWN : e.by === 'blow' && state.gear.weapon?.kind === 'staff' ? this.flight : 0;
+        const art = (ARTS as readonly string[]).includes(e.by);
+        const wait = e.by === 'bomb' || e.by === 'bow' ? THROWN : art ? this.landing : e.by === 'blow' && isMage(state) ? this.flight : 0;
         effects.after(wait, () => {
-          foe.struck(hero.x, e.lucky || e.by === 'bomb');
+          foe.struck(hero.x, e.lucky || e.by === 'bomb' || art);
           if (e.lucky && !this.calm) this.hold = 0.055;
           if (e.by === 'storm') this.lightning(x, chest);
           effects.number(e.amount, x, chest - 14, e.lucky ? 'gold' : e.by === 'click' ? 'green' : 'white');
@@ -215,8 +234,7 @@ export class Scene {
       }
       case 'hurt':
         hero.hurt(e.heavy);
-        this.stung = true;
-        foe?.strike(e.heavy);
+        if (foe) this.bite(foe, e.heavy);
         if (e.heavy) {
           this.shake = 0.35;
           if (!this.calm) this.hold = 0.07;
@@ -224,8 +242,7 @@ export class Scene {
         effects.number(e.amount, hero.x, hero.y - 30, 'red');
         break;
       case 'blocked':
-        this.stung = true;
-        foe?.strike(e.heavy);
+        if (foe) this.bite(foe, e.heavy);
         effects.spark(hero.x + (hero.way === 'left' ? -9 : 9), hero.y - 10);
         effects.ring(hero.x, hero.y - 9, e.heavy ? 24 : 10, '#b3e5f0', 0.35);
         break;
@@ -236,6 +253,9 @@ export class Scene {
         break;
       case 'slain':
         if (foe) {
+          // Beaten from this moment on, whatever is still in the air.
+          foe.doomed = true;
+          this.settle = this.lag + 0.12;
           effects.after(this.lag, () => {
             effects.after(0.22, () => effects.puff(foe.x, foe.y));
             if (e.boss)
@@ -289,6 +309,7 @@ export class Scene {
         else for (let i = 0; i < 3; i++) effects.after(i * 0.2, () => effects.ring(hero.x, hero.y - 10, 60, '#e4b8e8', 0.9));
         break;
       case 'met':
+        if (foe) this.alarm(foe);
         if (e.elite) this.announce();
         break;
       case 'shrugged':
@@ -304,6 +325,35 @@ export class Scene {
   private lift(name: SpriteName): void {
     this.hero.lift(name);
     this.effects.ring(this.hero.x, this.hero.y - 28, 22, '#fdf2a6', 0.9);
+  }
+
+  /** Whether there is solid ground for two feet. */
+  private dry(x: number, y: number): boolean {
+    const firm = (u: number, v: number): boolean => 'gpf'.includes(groundAt(this.room, u, v));
+    return firm(x - 8, y - 2) && firm(x + 8, y - 2) && firm(x, y - 9);
+  }
+  /** Close enough to touch, whoever it is. */
+  private armsLength(foe: Foe | null): number {
+    return foe?.boss ? 44 : foe?.elite ? 26 : 19;
+  }
+  private bite(c: Creature, heavy: boolean): void {
+    const { hero } = this;
+    c.strike(heavy, [hero.x, hero.y], this.armsLength(this.game.state.act.foe) * 0.62);
+  }
+  /** It has seen the hero, and says so. */
+  private alarm(c: Creature): void {
+    if (this.game.state.act.foe?.boss) return;
+    c.notice();
+    this.effects.add(0.5, (pen, t) => {
+      const [x, y] = [snap(c.x), snap(c.y - 27 - Math.min(1, t * 5) * 4)];
+      pen.globalAlpha = t > 0.75 ? (1 - t) * 4 : 1;
+      pen.fillStyle = '#1c1726';
+      pen.fillRect(x - 1.5, y - 7, 3, 9.5);
+      pen.fillStyle = '#f3cd4c';
+      pen.fillRect(x - 0.5, y - 6, 1, 4.5);
+      pen.fillRect(x - 0.5, y + 0.5, 1, 1);
+      pen.globalAlpha = 1;
+    });
   }
 
   /** An elite takes the place of the one the hero was walking up to. */
@@ -373,23 +423,10 @@ export class Scene {
 
   private perform(id: AbilityId): void {
     const { hero, foe, effects, atlas } = this;
+    this.landing = 0;
     if (!foe) return;
     const [x0, y0, x1, y1] = [hero.x, hero.y - 12, foe.x, foe.y - this.height(foe) / 2];
-    if (id === 'spin' && isMage(this.game.state)) {
-      hero.turn = 0.36;
-      for (let i = 0; i < 3; i++)
-        effects.after(i * 0.08, () => effects.ring(hero.x, hero.y - 6, Math.abs(x1 - x0) + 12, i % 2 ? '#fffdf0' : '#cdeaf0', 0.45));
-    } else if (id === 'spin') {
-      hero.turn = 0.36;
-      effects.add(0.36, (pen, t) => {
-        pen.strokeStyle = t < 0.5 ? '#fffdf0' : '#cdeaf0';
-        pen.lineWidth = 3 * (1 - t) + 1;
-        pen.beginPath();
-        pen.ellipse(hero.x, hero.y - 8, 23, 15, 0, t * 9, t * 9 + 4 * (1 - t * 0.5));
-        pen.stroke();
-        pen.lineWidth = 1;
-      });
-    } else if (id === 'bomb') {
+    if (id === 'bomb') {
       effects.add(THROWN, (pen, t) =>
         atlas.draw(pen, 'bomb', x0 + (x1 - x0) * t, y0 + (y1 - y0) * t - Math.sin(t * Math.PI) * 26 + 8, { turn: t * 6 }),
       );
@@ -428,23 +465,18 @@ export class Scene {
       });
     else if (id === 'handbell') for (let i = 0; i < 3; i++) effects.after(i * 0.16, () => effects.ring(x0, y0, 90, '#f3cd4c', 0.7));
     else if (id === 'lamp') effects.ring(x1, y1, 18, '#e8a450', 0.4);
-    else if (id === 'ember')
-      effects.add(0.26, (pen, t) => {
-        for (let i = 0; i < 3; i++)
-          atlas.draw(pen, 'spell-ember', x0 + (x1 - x0) * Math.max(0, t - i * 0.09), y0 + (y1 - y0) * Math.max(0, t - i * 0.09) + 8, {
-            alpha: 1 - i * 0.35,
-            turn: t * 4,
-          });
-      });
-    else if (id === 'mend') {
-      effects.ring(hero.x, hero.y - 9, 22, '#c2dc6e', 0.7);
-      for (let i = 0; i < 4; i++) effects.after(i * 0.08, () => effects.spark(hero.x + (Math.random() - 0.5) * 18, hero.y - 4 - i * 5));
-    } else if (id === 'starfall') {
-      effects.add(0.24, (pen, t) => atlas.draw(pen, 'spell-star', x1 + 70 * (1 - t), y1 - 90 * (1 - t) + 8, { turn: -t * 3 }));
-      effects.after(0.24, () => {
-        effects.ring(x1, y1, 40, '#fdf2a6', 0.5);
-        effects.chips(x1, y1, '#fdf2a6', 10);
-        this.shake = 0.25;
+    else {
+      const { weapon } = this.game.state.gear;
+      const tall = this.height(foe);
+      this.landing = this.arts.perform(id, (weapon?.kind ?? 'sword') as Arm, {
+        target: () => [foe.x, foe.y - tall / 2],
+        ground: foe.y,
+        size: tall > 40 ? 1.6 : tall > 20 ? 1.25 : 1,
+        weapon: weapon ? itemSprite(weapon) : null,
+        shake: (much) => {
+          if (!this.calm) this.shake = Math.max(this.shake, much);
+        },
+        lightning: (x, y) => this.lightning(x, y),
       });
     }
   }
@@ -513,6 +545,7 @@ export class Scene {
     this.petBump.update(dt);
     this.hold = Math.max(0, this.hold - dt);
     this.shake = Math.max(0, this.shake - dt);
+    this.settle = Math.max(0, this.settle - dt);
     this.chestOpen = Math.max(0, this.chestOpen - dt);
     if (state.wisp.left > 0) this.wispAt.x = this.wispAt.from > 0 ? (16 - state.wisp.left) * 17 - 10 : 250 - (16 - state.wisp.left) * 17;
     if (this.name === 'village') {
@@ -538,7 +571,19 @@ export class Scene {
           this.effects.puff(c.x, c.y);
         }
       }
-      c.update(slow, c === this.foe && state.act.phase === 'fight', hero.x);
+      const { act } = state;
+      const mine = c === this.foe && !c.doomed;
+      if (mine && act.phase === 'fight' && act.foe) {
+        // Thrown back when the game says so.
+        if (act.foe.reach > this.reach + 0.2) c.shove(hero.x);
+        this.reach = act.foe.reach;
+      }
+      c.update(slow, {
+        hero: [hero.x, hero.y],
+        others: this.herd,
+        fight: mine && act.phase === 'fight' && act.foe ? { foe: act.foe, contact: this.armsLength(act.foe) } : null,
+        wanted: mine && act.phase === 'walk' ? this.armsLength(null) : null,
+      });
     }
     if (hero.pose <= 0) this.lead(dt);
     hero.update(slow);
@@ -570,18 +615,17 @@ export class Scene {
           : task.kind === 'dungeon'
             ? (room.monsters[this.spot] as [number, number])
             : ([this.foe?.x ?? 120, this.foe?.y ?? 100] as const);
-        const close = boss ? 48 : act.foe?.elite ? 29 : 21;
-        if (isMage(game.state)) {
-          this.post ??= this.standoff(at, boss);
-          goal = [this.post.x, this.post.y];
-          face = this.post.way;
-          if (act.phase === 'fight' && act.foe && this.foe) this.advance(this.foe, act.foe, close, dt);
-        } else {
-          this.post = null;
-          const side = boss || hero.x < at[0] ? -1 : 1;
-          goal = [at[0] + side * close, at[1] + (boss ? 2 : 1)];
-          face = side < 0 ? 'right' : 'left';
-        }
+        const fighting = act.phase === 'fight';
+        if (isMage(game.state)) this.post ??= this.standoff(at, boss);
+        else if (!fighting) {
+          const arm = this.armsLength(boss ? { ...NOBODY, boss } : null);
+          let side = boss || hero.x < at[0] ? -1 : 1;
+          // Not in the river, if there is another side to stand on.
+          if (!this.dry(at[0] + side * arm, at[1]) && this.dry(at[0] - side * arm, at[1])) side = -side;
+          goal = [at[0] + side * arm, at[1] + (boss ? 2 : 0.5)];
+        } else this.post ??= [hero.x, hero.y];
+        if (this.post) goal = this.post;
+        face = at[0] < hero.x ? 'left' : 'right';
       }
     } else {
       const kind = task.kind === 'forge' ? 'smith' : JOB_SPOT[task.job];
@@ -592,7 +636,7 @@ export class Scene {
         face = bench[2];
       }
     }
-    if (act.phase === 'down') goal = [hero.x, hero.y];
+    if (act.phase === 'down' || this.settle > 0) goal = [hero.x, hero.y];
     const [dx, dy] = [goal[0] - hero.x, goal[1] - hero.y];
     const far = Math.hypot(dx, dy);
     hero.moving = far > 1.5;
@@ -613,55 +657,43 @@ export class Scene {
    * Somewhere to cast from: a good way off, on dry and open ground, away from
    * everybody else, and rather near to where the hero is already.
    */
-  private standoff([ax, ay]: readonly [number, number], boss: boolean): { x: number; y: number; way: Way } {
+  private standoff([ax, ay]: readonly [number, number], boss: boolean): readonly [number, number] {
     const { hero, room, stage } = this;
-    const wanted = boss ? 92 : 82;
-    const dry = (x: number, y: number): boolean => 'gpf'.includes(groundAt(room, x, y));
-    let best = { x: ax < ROOM_W / 2 ? ax + wanted : ax - wanted, y: ay };
+    const wanted = boss ? 88 : 76;
+    let best: readonly [number, number] = [ax < ROOM_W / 2 ? ax + wanted : ax - wanted, ay];
     let least = 1e9;
-    for (let x = 20; x <= ROOM_W - 20; x += 8)
-      for (let y = 36; y <= ROOM_H - 14; y += 8) {
-        const [dx, dy] = [Math.abs(x - ax), Math.abs(y - ay)];
-        if (dx < 44 || dy > 40 || !dry(x - 9, y - 2) || !dry(x + 9, y - 2) || !dry(x, y - 9)) continue;
-        const crowd = room.monsters.reduce((sum, [mx, my]) => sum + Math.max(0, 34 - Math.hypot(mx - x, (my - y) * 1.4)), 0);
-        const hidden = stage.inFront([[x - 9, x + 9, y - 24, y]]).length * 70;
-        const cost = Math.abs(dx - wanted) + dy * 1.1 + Math.hypot(hero.x - x, hero.y - y) * 0.22 + (boss ? 0 : crowd * 2) + hidden;
-        if (cost < least) [best, least] = [{ x, y }, cost];
-      }
-    return { ...best, way: best.x < ax ? 'right' : 'left' };
-  }
-  /**
-   * Between somebody who casts and somebody who bites there is a gap. The foe
-   * walks up to the edge of it, dashes across when its blow is due, and has to
-   * go back and try again.
-   */
-  private advance(c: Creature, foe: Foe, close: number, dt: number): void {
-    const { hero, post } = this;
-    if (!post) return;
-    if (foe.reach > this.reach + 0.2 && !this.stung) c.shove(hero.x);
-    if (foe.reach > this.reach) this.stung = false;
-    const first = this.reach > 0 && foe.reach > DASH;
-    this.reach = foe.reach;
-    if (foe.stun > 0) return;
-    const due = foe.windup > 0 ? foe.windup : foe.boss && (foe.blows + 1) % BOSS.every === 0 ? 9 : foe.swing;
-    const dash = foe.reach <= 0 && due < DASH;
-    const side = post.way === 'right' ? 1 : -1;
-    const gap = dash ? close : close + (foe.boss ? 30 : 34);
-    c.approach(hero.x + side * gap, hero.y - 1, dash ? due : first ? foe.reach : 0.4, dt);
+    const weigh = (x: number, y: number): void => {
+      const [dx, dy] = [Math.abs(x - ax), Math.abs(y - ay)];
+      if (dx < 34 || dx > 150 || dy > 60 || !this.dry(x, y)) return;
+      const crowd = boss ? 0 : room.monsters.reduce((sum, [mx, my]) => sum + Math.max(0, 34 - Math.hypot(mx - x, (my - y) * 1.4)), 0);
+      const hidden = stage.inFront([[x - 9, x + 9, y - 24, y]]).length * 70;
+      // Staying where one is, is worth something too: nobody likes a wizard who runs about.
+      const cost =
+        Math.abs(dx - wanted) * (dx < 52 ? 1.6 : 0.6) +
+        dy * 0.8 +
+        Math.hypot(hero.x - x, hero.y - y) * 0.55 +
+        crowd * 2 +
+        hidden +
+        (groundAt(room, x, y - 20) === 'w' ? 40 : 0);
+      if (cost < least) [best, least] = [[x, y], cost];
+    };
+    weigh(hero.x, hero.y);
+    for (let x = 20; x <= ROOM_W - 20; x += 8) for (let y = 36; y <= ROOM_H - 14; y += 8) weigh(x, y);
+    return best;
   }
 
+  /** Somebody to fight next: one who is there to be seen, and if nobody is, the one who is back first. */
   private chooseTarget(boss: boolean): void {
     this.arrived = false;
     this.post = null;
-    this.reach = APPROACH;
+    this.reach = 9;
     if (this.herd.length > 1) {
-      const there = this.herd.map((c, i) => ({
-        i,
-        near: c.away > 0 ? 1e6 + c.away : Math.hypot(c.x - this.hero.x, c.y - this.hero.y) + Math.random() * 60,
-      }));
-      this.target = there.sort((a, b) => a.near - b.near)[0]?.i ?? 0;
+      const { hero } = this;
+      const cost = (c: Creature): number =>
+        c.there ? Math.hypot(c.x - hero.x, c.y - hero.y) + Math.random() * 50 : 1e6 + (c.doomed && c.away <= 0 ? 1e6 : c.away);
+      this.target = this.herd.reduce((best, c, i) => (cost(c) < cost(this.herd[best] as Creature) ? i : best), 0);
       const c = this.foe as Creature;
-      if (c.away > 0) {
+      if (!c.there) {
         c.arrive();
         this.effects.puff(c.x, c.y);
       }
@@ -1152,6 +1184,13 @@ export class Scene {
       this.shake = 0.25;
       openSpot(this.game, spot.room);
     });
+  }
+
+  /** For tests: whether the one being fought can be seen, and how far off it is. */
+  duel(): { seen: boolean; far: number } | null {
+    const { foe, hero } = this;
+    if (this.game.state.act.phase !== 'fight' || !this.game.state.act.foe) return null;
+    return { seen: foe?.visible === true, far: foe ? Math.hypot(foe.x - hero.x, foe.y - hero.y) : 1e9 };
   }
 
   clickable = (x: number, y: number): boolean => this.under(x, y) !== null;

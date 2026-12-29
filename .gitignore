@@ -3,3 +3,6 @@ dist
 src-tauri/target
 src-tauri/gen
 *.log
+
+# Scratch scripts for looking at things
+e2e/.*.ts

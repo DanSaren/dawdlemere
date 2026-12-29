@@ -1,10 +1,10 @@
 import { between, chance, pick, random, whole } from '../../core/rng.ts';
-import { ABILITIES, type AbilityId, BURN_TIME, BY_HAND, WEAK_POINT } from '../content/abilities.ts';
+import { type AbilityId, BURN_TIME, BY_HAND, WEAK_POINT } from '../content/abilities.ts';
 import { ENCHANTS, type EnchantId } from '../content/enchants.ts';
 import { SLOTS, type Slot } from '../content/items.ts';
 import { MEAL_HEALS, materialId, workXp } from '../content/materials.ts';
 import { BOSS_PETS } from '../content/pets.ts';
-import { APPROACH, CASTS, RETREAT, SPARK, SPELLS } from '../content/spells.ts';
+import { APPROACH, CASTS, SPARK, SPELLS, WASHED } from '../content/spells.ts';
 import { tierOfField } from '../content/tiers.ts';
 import { BOSS, BOSS_HP, ELITE, FIELDS, type Field, foeBite, foeGold, foeHp, foeThreat, foeXp, REGIONS } from '../content/world.ts';
 import { curioStars, HEART, isMage, loaded } from '../derive.ts';
@@ -42,8 +42,8 @@ export function meet(g: Game, field: number, boss: boolean): void {
   const max = foeHp(field) * bulk;
   const { act } = g.state;
   act.foe = { field, boss, elite, max, hp: max, swing: 0, blows: 0, windup: 0, reach: 0, stun: 0, burn: 0, burnPower: 0 };
-  // Whoever casts does it from afar, and is left alone until somebody has come all that way.
-  if (isMage(g.state)) act.foe.reach = APPROACH;
+  // Whoever casts begins from afar, and is left alone until somebody has run all that way.
+  if (isMage(g.state)) act.foe.reach = (APPROACH * pace(act.foe)) / 2.2;
   act.foe.swing = pace(act.foe) * 0.7;
   act.phase = 'fight';
   act.met++;
@@ -110,7 +110,7 @@ function afterglow(g: Game, foe: Foe, spell: number, amount: number): void {
   if (does === 'slow') foe.swing += 0.14;
   else if (does === 'burn') smoulder(foe, amount * 0.08);
   else if (does === 'hold' && foe.stun <= 0 && chance(g.state, 0.12)) foe.stun = foe.boss ? 0.4 : 0.9;
-  else if (does === 'push' && !foe.boss && foe.reach <= 0 && chance(g.state, 0.2)) foe.reach = APPROACH * 0.4;
+  else if (does === 'push' && !foe.boss && foe.reach <= 0 && chance(g.state, 0.2)) foe.reach = WASHED;
 }
 
 function blow(g: Game, foe: Foe): void {
@@ -161,16 +161,17 @@ export function useAbility(g: Game, id: AbilityId, byHand: boolean): boolean {
   const { act, cooldowns } = state;
   const { foe } = act;
   if (act.phase !== 'fight' || !foe || (cooldowns[id] ?? 0) > 0 || !d.abilities.includes(id)) return false;
-  const ability = ABILITIES[id];
+  const ability = g.ability(id);
   cooldowns[id] = g.cooldown(id);
   g.emit({ type: 'ability', id, byHand });
   if (id === 'shield') {
     act.shield = 1.1;
     return true;
   }
-  // With a staff in hand a blow already carries all the magic there is.
-  const magic = ability.heals ? d.spellPower / d.unmetalled : d.spell === null ? d.spellPower : 1 + 0.01 * d.levels.magic;
-  const strength = (ability.spell ? magic : 1) * d.abilityPower * (byHand ? BY_HAND : 1);
+  // A spell grows a little further with Magic, a breather with the practice of whoever takes it.
+  const { levels } = d;
+  const skilled = ability.spell ? levels.magic : ability.heals ? levels.attack : 0;
+  const strength = (1 + 0.01 * skilled) * d.abilityPower * (byHand ? BY_HAND : 1);
   if (ability.spell) learn(g, 'magic', workXp(tierOfField(foe.field)) * 0.5 * foeInterest(g, 'magic', foe.field));
   if (ability.heals) {
     heal(g, d.maxHp * ability.heals * strength, 'spell');
@@ -192,7 +193,8 @@ export function useAbility(g: Game, id: AbilityId, byHand: boolean): boolean {
     foe.burn = BURN_TIME;
     foe.burnPower = Math.max(foe.burnPower, (d.attack * ability.burn * strength) / BURN_TIME);
   }
-  const lucky = chance(state, d.crit);
+  if (ability.push && !foe.boss && foe.reach <= 0) foe.reach = WASHED;
+  const lucky = ability.sure === true || chance(state, d.crit);
   strike(g, foe, d.attack * power * between(state, 0.9, 1.1) * (lucky ? d.critPower : 1), id, lucky);
   return true;
 }
@@ -290,7 +292,6 @@ function foeActs(g: Game, foe: Foe, dt: number): void {
       foe.windup = 0;
       foe.swing = BOSS.pace;
       hurt(g, foe, true);
-      stepBack(g, foe);
     }
     return;
   }
@@ -304,12 +305,6 @@ function foeActs(g: Game, foe: Foe, dt: number): void {
   }
   foe.swing = pace(foe);
   hurt(g, foe, false);
-  stepBack(g, foe);
-}
-
-/** Those who cast do not stay where they have been hit. */
-function stepBack(g: Game, foe: Foe): void {
-  if (g.state.act.foe === foe && isMage(g.state)) foe.reach = Math.max(foe.reach, RETREAT);
 }
 
 /** One slice of a fight. The foe may be gone at any point, so every step looks again. */
@@ -335,7 +330,7 @@ export function fight(g: Game, dt: number): void {
   if (act.pause <= 0) {
     for (const id of g.derived.abilities) {
       if (!state.auto[id] || (state.cooldowns[id] ?? 0) > 0) continue;
-      if (ABILITIES[id].heals && state.hp > g.derived.maxHp * 0.6) continue;
+      if (g.ability(id).heals && state.hp > g.derived.maxHp * 0.6) continue;
       useAbility(g, id, false);
       act.pause = 1.2;
       break;

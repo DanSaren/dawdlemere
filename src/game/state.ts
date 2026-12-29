@@ -1,4 +1,4 @@
-import { ABILITY_IDS, type AbilityId } from './content/abilities.ts';
+import { ABILITY_IDS, type AbilityId, type TreasureId } from './content/abilities.ts';
 import type { Item, Kind, Slot } from './content/items.ts';
 import { type JobId, TOOL_IDS, type ToolId } from './content/materials.ts';
 import type { DeedId, SongId } from './content/secrets.ts';
@@ -95,7 +95,7 @@ export interface State {
   bosses: number[];
   elites: number[];
   curios: number[];
-  treasures: AbilityId[];
+  treasures: TreasureId[];
 
   // ---- Secrets
   spots: string[];

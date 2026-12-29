@@ -31,7 +31,7 @@ Your hero sets out to get them back. You can watch, help, or get on with your wo
 - **Gear matters.** Eighteen kinds of weapon, armour and jewel in ten metals. Good armour asks for Defence, staves and
   robes for Magic, and all of it for somebody who mined the ore. Enchant it, or take it apart for the next piece.
 - **Two ways to fight.** Up close, in metal, or from afar with a staff: ten spells, one for each kind of rune, that hit
-  harder than any blade and leave you in nothing but a robe.
+  harder than any blade and leave you in nothing but a robe. Every kind of weapon has arts of its own.
 - **Some of them have names.** Now and then an elite turns up: rare, tough, and carrying things nobody else does.
 - **Dungeons change the world.** Each of the five hides a treasure that is an ability in a fight and a key outside:
   that cracked boulder on the very first road has been waiting for your bombs.

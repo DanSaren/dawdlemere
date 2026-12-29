@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.4.0
+
+Creatures with a mind of their own, weapons with character, and a map to get lost in. Saves go on where they were.
+
+- Creatures notice you, turn round, run, brake and get out of each other's way. They come right up to you and stay on
+  you, whether you carry a sword or a staff, and what bites is always close enough to.
+- Nobody fights somebody who is not there any more: a hero with a staff used to pick the foe that had just been beaten
+  while the spell was still in the air.
+- Abilities belong to the weapon in hand. Sword, axe, hammer, spear, dagger and staff each have three arts of their own,
+  from Doorknock to Hundred Cuts, learned with Attack or, for the staff, with Magic. Nothing asks a swordsman for magic
+  now. Treasures work with everything, as before.
+- Since foes are quicker on their feet, somebody who casts from afar has less time before they arrive.
+- The map of the world is painted anew, with hills, cliffs, rivers, woods and light. All twenty-eight places are part of
+  it: a mill, a hollow oak, a street of which only the roofs are left. Pennants show how a fight would go, whoever lives
+  there stands in front, and light falls out of open dungeon doors.
+
 ## 2.3.0
 
 Room to breathe, and real magic. Saves go on where they were.

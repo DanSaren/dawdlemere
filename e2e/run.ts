@@ -12,6 +12,7 @@ import { traveller } from './states.ts';
 
 type Part = (browser: Browser, url: string) => Promise<string>;
 declare const game: Game;
+declare const scene: { duel(): { seen: boolean; far: number } | null };
 
 /** Opens the game with a given save, or a new one. */
 async function open(
@@ -197,6 +198,54 @@ const guardian: Part = async (browser, url) => {
   await reads(page, '.sheet', /Whistling Shelf/);
   assert.deepEqual(errors, []);
   return 'blocked, staggered, beaten';
+};
+
+/** Whoever is fought can be seen, and whoever bites is there to bite. */
+const chase: Part = async (browser, url) => {
+  const save = traveller(3, 58);
+  for (const id of Object.keys(save.auto) as (keyof typeof save.auto)[]) save.auto[id] = false;
+  save.bank['rune-6'] = 900;
+  const { page, errors } = await open(browser, url, save);
+  await sleep(1500);
+  const notes: string[] = [];
+  // Easy prey for a staff, a long fight for a staff, and one for a sword.
+  for (const [staff, at] of [
+    [true, 1],
+    [true, 9],
+    [false, 9],
+  ] as const) {
+    const seen = await page.evaluate(
+      async (withStaff, field) => {
+        const { state } = game;
+        state.gear.weapon = { id: 7000 + field, kind: withStaff ? 'staff' : 'sword', tier: 5, rarity: 1, stats: {} };
+        game.changed();
+        game.setTask({ kind: 'field', field });
+        const blows: number[] = [];
+        let [aimed, blind] = [0, 0];
+        game.on((e) => {
+          const now = scene.duel();
+          state.hp = game.derived.maxHp;
+          if (e.type === 'cast' || e.type === 'swing') {
+            aimed++;
+            if (!now?.seen) blind++;
+          }
+          if ((e.type === 'hurt' || e.type === 'blocked') && now) blows.push(now.far);
+        });
+        await new Promise((done) => setTimeout(done, 9000));
+        game.setTask({ kind: 'field', field: 0 });
+        return { aimed, blind, blows };
+      },
+      staff,
+      at,
+    );
+    assert.ok(seen.aimed > 2, 'somebody was fought');
+    assert.equal(seen.blind, 0, 'and could be seen every time');
+    const far = Math.max(0, ...seen.blows);
+    assert.ok(far < 34, `whoever bites is close enough to: ${far.toFixed(0)} units away`);
+    notes.push(`${seen.aimed}/${seen.blows.length}/${far.toFixed(0)}`);
+  }
+  assert.deepEqual(errors, []);
+  return `blows given, taken, and the furthest bite: ${notes.join(', ')}`;
 };
 
 /** Gear, enchanting, forging, farming, brewing, building and a festival, all through the page. */
@@ -408,7 +457,7 @@ const single: Part = async (browser) => {
   return `${(html.length / 1024).toFixed(0)} kB, ${colours} colours`;
 };
 
-const PARTS: Record<string, Part> = { beginning, picture, oddities, guardian, errands, panels, saves, veteran, offline, single };
+const PARTS: Record<string, Part> = { beginning, picture, oddities, guardian, chase, errands, panels, saves, veteran, offline, single };
 
 const chosen = process.argv.slice(2);
 const queue = (chosen.length ? chosen : Object.keys(PARTS)).map((name) => {

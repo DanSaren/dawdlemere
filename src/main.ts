@@ -23,7 +23,7 @@ try {
   const app = new App(root, game, openAtlas(sheet, clothes));
   app.start();
   if (!save) for (const pet of veteran()) befriend(game, pet);
-  if (import.meta.env.DEV || new URLSearchParams(location.search).has('test')) Object.assign(window, { game });
+  if (import.meta.env.DEV || new URLSearchParams(location.search).has('test')) Object.assign(window, { game, scene: app.scene });
 } catch (error) {
   root.textContent = `Dawdlemere could not start: ${(error as Error).message}`;
   throw error;

@@ -89,7 +89,7 @@ export class App {
   private panelLive = new Live();
   private readonly log = new Log();
   private readonly stage: Stage;
-  private readonly scene: Scene;
+  readonly scene: Scene;
   private readonly clock: Clock;
   private readonly panel = el('div', 'panel-body');
   private readonly root: HTMLElement;

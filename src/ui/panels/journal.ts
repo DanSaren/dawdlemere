@@ -1,6 +1,6 @@
 import { el, type Live } from '../../core/dom.ts';
 import { percent, short, span, times } from '../../core/format.ts';
-import { ABILITIES } from '../../game/content/abilities.ts';
+import { TREASURE } from '../../game/content/abilities.ts';
 import { PERKS, STATS, UNIQUES, type Unique } from '../../game/content/items.ts';
 import { PETS } from '../../game/content/pets.ts';
 import { DEED_IDS, DEEDS, SECRET_WISDOM, SECRETS, SONG_IDS, SONGS, SPOTS } from '../../game/content/secrets.ts';
@@ -247,7 +247,7 @@ function secrets(ui: Ui, live: Live): HTMLElement[] {
               'grow',
               el('b', '', roomName(s.room)),
               el('small', '', open ? gave[s.gives] : s.text),
-              !open && can ? el('small', 'good', `${ABILITIES[s.tool].opens}`) : null,
+              !open && can ? el('small', 'good', `${TREASURE[s.tool].opens}`) : null,
             ),
           );
         }),

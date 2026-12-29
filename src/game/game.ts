@@ -1,5 +1,5 @@
 import { whole } from '../core/rng.ts';
-import { ABILITIES, type AbilityId } from './content/abilities.ts';
+import { type Ability, type AbilityId, abilityOf } from './content/abilities.ts';
 import { type Item, KIND, type Slot } from './content/items.ts';
 import { JOBS } from './content/materials.ts';
 import type { SongId } from './content/secrets.ts';
@@ -140,8 +140,12 @@ export class Game {
     }
   }
 
+  /** What an ability is right now: that depends on what is in the hand. */
+  ability(id: AbilityId): Ability {
+    return abilityOf(id, this.state.gear.weapon?.kind);
+  }
   cooldown(id: AbilityId): number {
-    const { spell, cooldown } = ABILITIES[id];
+    const { spell, cooldown } = this.ability(id);
     return cooldown * this.derived.cooldown * (spell && this.derived.perks.has('archmage') ? 0.5 : 1);
   }
   ready(id: AbilityId): number {

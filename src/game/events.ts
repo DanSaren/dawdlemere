@@ -1,4 +1,4 @@
-import type { AbilityId } from './content/abilities.ts';
+import type { AbilityId, TreasureId } from './content/abilities.ts';
 import type { EnchantId } from './content/enchants.ts';
 import type { Item } from './content/items.ts';
 import type { ToolId } from './content/materials.ts';
@@ -32,7 +32,7 @@ export type GameEvent =
   | { type: 'opened'; field: number }
   | { type: 'key'; region: number }
   | { type: 'region'; region: number }
-  | { type: 'treasure'; id: AbilityId }
+  | { type: 'treasure'; id: TreasureId }
   | { type: 'chest'; region: number }
   | { type: 'curio'; field: number; stars: number; more: boolean }
   | { type: 'trinket'; id: string; first: boolean }

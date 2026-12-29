@@ -1,6 +1,6 @@
 import { button, el, type Live } from '../../core/dom.ts';
 import { percent, short, span } from '../../core/format.ts';
-import { ABILITIES, type AbilityId } from '../../game/content/abilities.ts';
+import { ABILITY_IDS, ARMS, ART_LEVEL, ARTS, abilityOf, isTreasure } from '../../game/content/abilities.ts';
 import { ENCHANT_IDS, ENCHANTS } from '../../game/content/enchants.ts';
 import { KIND, KINDS, type Kind, RARITIES } from '../../game/content/items.ts';
 import {
@@ -19,6 +19,7 @@ import { LEVEL_XP, MAX_LEVEL, SKILL_IDS, SKILLS, type SkillId, TALENT_IDS, TALEN
 import { CASTS, EFFECTS, SPELLS } from '../../game/content/spells.ts';
 import { levelOf, regionOfTier, TIERS } from '../../game/content/tiers.ts';
 import { growTime, PATCHES, seedPrice } from '../../game/content/village.ts';
+import { isMage } from '../../game/derive.ts';
 import type { Stance, Task } from '../../game/state.ts';
 import { bountyGold, swapBounty, swapPrice } from '../../game/systems/combat.ts';
 import { clearPatch, harvest, plant, plantRefusal } from '../../game/systems/farm.ts';
@@ -26,7 +27,7 @@ import { interest, stock } from '../../game/systems/growth.ts';
 import { forgeOdds } from '../../game/systems/loot.ts';
 import { toggleDrink } from '../../game/systems/magic.ts';
 import { burnChance, buyTool, forgeXp, isBlunt, nextTool, recipe, workTime } from '../../game/systems/work.ts';
-import { abilitySprite, spellSprite, sprite, toolSprite } from '../../scene/look.ts';
+import { spellSprite, sprite, toolSprite } from '../../scene/look.ts';
 import type { PanelBuilder, Ui } from '../context.ts';
 import { icon } from '../icon.ts';
 import { tip } from '../tooltip.ts';
@@ -454,20 +455,29 @@ function fighting(ui: Ui, live: Live): HTMLElement[] {
       () => note((STANCES.find(([id]) => id === state.stance) as (typeof STANCES)[number])[3]),
     ),
     heading('Abilities'),
-    note('Left alone, the hero uses these when ready. Use one yourself and it hits half as hard again.'),
     live.part(
-      () => game.derived.abilities.join(),
+      () => state.gear.weapon?.kind ?? '',
       () =>
-        game.derived.abilities.map((id: AbilityId) => {
-          const a = ABILITIES[id];
+        note(
+          `What you have in hand decides what you can do with it: ${KIND[state.gear.weapon?.kind ?? 'sword'].name.toLowerCase()} now. The hero uses these alone, but yours hit half as hard again.`,
+        ),
+    ),
+    live.part(
+      () => `${state.gear.weapon?.kind}/${game.derived.abilities.join()}`,
+      () =>
+        ABILITY_IDS.filter((id) => !isTreasure(id) || state.treasures.includes(id)).map((id) => {
+          const a = game.ability(id);
+          const known = game.derived.abilities.includes(id);
           const box = Object.assign(el('input'), { type: 'checkbox', checked: state.auto[id] });
           box.addEventListener('change', () => (state.auto[id] = box.checked));
           return el(
             'article',
-            'row',
-            el('div', 'plate', icon(abilitySprite(id))),
+            `row${known ? '' : ' closed'}`,
+            el('div', 'plate', icon(sprite(a.icon))),
             el('div', 'grow', el('b', '', a.name), el('small', '', a.text), a.opens ? el('small', 'good', a.opens) : null),
-            el('label', 'check', box, 'By itself'),
+            known
+              ? el('label', 'check', box, 'By itself')
+              : el('small', 'bad', `${isMage(state) ? 'Magic' : 'Attack'} ${ART_LEVEL[id as 'quick']}`),
           );
         }),
       'stack',
@@ -664,18 +674,34 @@ function spells(ui: Ui, live: Live): HTMLElement[] {
   ];
 }
 
+/** What there is to learn on the way up: talents, and the arts of every weapon the skill is for. */
+function stepsOf(id: SkillId): { level: number; name: string; text: string }[] {
+  const arts = (id === 'attack' || id === 'magic' ? ARTS.slice(1) : []).map((art) => ({
+    level: ART_LEVEL[art],
+    ...(id === 'magic'
+      ? { name: abilityOf(art, 'staff').name, text: 'With a staff in hand' }
+      : art === 'breath'
+        ? { name: abilityOf(art, 'sword').name, text: 'With any weapon' }
+        : {
+            name: { quick: 'A quick art', strong: 'A strong art', finale: 'A finale' }[art as 'quick'],
+            text: ARMS.filter((arm) => arm !== 'staff')
+              .map((arm) => `${abilityOf(art, arm).name} (${KIND[arm].name.toLowerCase()})`)
+              .join(', '),
+          }),
+  }));
+  return [...arts, ...TALENT_IDS.filter((t) => TALENTS[t].skill === id).map((t) => TALENTS[t])].sort((a, b) => a.level - b.level);
+}
 /** Everything a skill has taught and will teach besides new work. */
 function lessons(ui: Ui, live: Live, id: SkillId): HTMLElement | null {
   const { game } = ui;
-  const own = TALENT_IDS.filter((t) => TALENTS[t].skill === id);
+  const own = stepsOf(id);
   if (!own.length) return null;
   return live.part(
-    () => own.filter((t) => game.derived.talents.has(t)).length,
+    () => own.filter((t) => game.derived.levels[id] >= t.level).length,
     () => [
       heading('Along the way'),
-      ...own.map((t) => {
-        const known = game.derived.talents.has(t);
-        const { level, name, text } = TALENTS[t];
+      ...own.map(({ level, name, text }) => {
+        const known = game.derived.levels[id] >= level;
         return el(
           'div',
           `talent${known ? '' : ' closed'}`,
@@ -695,9 +721,7 @@ function ahead(ui: Ui, live: Live, id: SkillId): HTMLElement {
   return live.part(level, () => {
     const job = id === 'farm' ? 'tend' : JOB_OF[id];
     const tier = job ? Array.from({ length: TIERS }, (_, t) => t).find((t) => levelOf(t) > level()) : undefined;
-    const talent = TALENT_IDS.filter((t) => TALENTS[t].skill === id && TALENTS[t].level > level()).sort(
-      (a, b) => TALENTS[a].level - TALENTS[b].level,
-    )[0];
+    const talent = stepsOf(id).find((t) => t.level > level());
     const next: HTMLElement[] = [];
     if (job && tier !== undefined) {
       const made = materialId(JOBS[job].makes, tier);
@@ -718,7 +742,7 @@ function ahead(ui: Ui, live: Live, id: SkillId): HTMLElement {
         ),
       );
     }
-    if (talent) next.push(fact('star', `Level ${TALENTS[talent].level}: ${TALENTS[talent].name}`));
+    if (talent) next.push(fact('star', `Level ${talent.level}: ${talent.name}`));
     return next.length ? next : el('small', '', 'There is nothing left to open, only to get better at');
   });
 }

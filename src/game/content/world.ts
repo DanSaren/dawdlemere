@@ -1,4 +1,4 @@
-import type { AbilityId } from './abilities.ts';
+import type { TreasureId } from './abilities.ts';
 import type { StatId } from './items.ts';
 
 export interface Monster {
@@ -44,7 +44,7 @@ export interface Region {
   readonly name: string;
   readonly text: string;
   readonly fields: readonly Field[];
-  readonly dungeon: { readonly name: string; readonly key: string; readonly treasure: AbilityId; readonly boss: Boss };
+  readonly dungeon: { readonly name: string; readonly key: string; readonly treasure: TreasureId; readonly boss: Boss };
 }
 
 const monster = (id: string, name: string, [hp, bite, pace]: [number, number, number], curio: Monster['curio']): Monster => ({

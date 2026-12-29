@@ -7,12 +7,21 @@ const FIRST_EDITION = 'dawdlemere-save';
 const MARK = 'dawdlemere2:';
 const OLD_MARK = 'dawdlemere1:';
 
+const RENAMED = { spin: 'quick', ember: 'strong', mend: 'breath', starfall: 'finale' } as const;
+
 /** Fills in whatever an older save did not know about yet. */
 function complete(raw: unknown): State {
   if (typeof raw !== 'object' || raw === null || !('xp' in raw) || !('version' in raw)) throw new Error('This is not a Dawdlemere save');
   const save = raw as Partial<State>;
   if ((save.version as number) > SAVE_VERSION) throw new Error('This save comes from a newer version of the game');
   if ((save.version as number) < 2) throw new Error('This save is from the first edition, which was another world');
+  // Abilities used to have names of their own; now they are places at the belt, filled by whatever is in hand.
+  for (const book of [save.auto, save.cooldowns] as (Record<string, unknown> | undefined)[])
+    for (const [old, now] of Object.entries(RENAMED))
+      if (book && old in book) {
+        book[now] ??= book[old];
+        delete book[old];
+      }
   const fresh = newState();
   const merged = { ...fresh, ...save } as State;
   for (const key of ['xp', 'tools', 'auto', 'counts', 'options', 'wisp', 'act'] as const)

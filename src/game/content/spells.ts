@@ -34,10 +34,10 @@ export const EFFECTS: Readonly<Record<Spell['does'], string>> = {
 
 /** Casts in one rune. */
 export const CASTS = 10;
-/** Seconds a foe needs to reach somebody who casts from afar. */
-export const APPROACH = 2.2;
-/** Seconds to oneself after jumping back from a blow. */
-export const RETREAT = 0.6;
+/** Seconds an ordinary foe needs to run up to somebody who casts from afar. Slow ones take longer, quick ones do not. */
+export const APPROACH = 1.1;
+/** Seconds it takes to come back after having been washed away. */
+export const WASHED = 0.9;
 /** The strength of a spell cast with a staff that knows better ones, and of a spark. */
 export const LESSER = { step: 0.87, least: 0.6, spark: 0.4 } as const;
 export const spellStrength = (spell: number, staff: number): number =>

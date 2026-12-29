@@ -74,16 +74,76 @@ export class Effects {
     });
   }
 
-  puff(x: number, y: number): void {
-    this.add(0.42, (pen, t) => {
-      const size = 0.7 + easeOut(t) * 0.5;
-      this.atlas.draw(pen, 'puff', x, y + 4 - t * 3, {
-        frame: Math.min(2, Math.floor(t * 3)),
-        wide: size,
-        tall: size,
-        alpha: t > 0.6 ? (1 - t) * 2.5 : 1,
-      });
+  /** A cloud of dust: rolls out over the ground, rises a little, and comes apart. */
+  puff(x: number, y: number, size = 1): void {
+    const lumps = Array.from({ length: 7 }, (_, i) => {
+      const a = (i / 7) * Math.PI * 2 + Math.random() * 0.7;
+      return { dx: Math.cos(a), dy: Math.sin(a) * 0.5, far: 6 + Math.random() * 6, r: 3 + Math.random() * 2.4, late: Math.random() * 0.2 };
     });
+    this.add(0.52, (pen, t) => {
+      for (const [colour, shift] of [
+        ['#8e7f78', 0.9],
+        ['#dcc79c', 0],
+        ['#fffbe8', -1],
+      ] as const) {
+        pen.fillStyle = colour;
+        for (const l of lumps) {
+          const u = clamp((t - l.late) / (1 - l.late));
+          // Swells quickly, then wears thin from the edges.
+          const r = l.r * size * (u < 0.3 ? 0.4 + u * 2.2 : 1.06 * (1 - (u - 0.3) / 0.7)) * (shift < 0 ? 0.55 : 1);
+          if (r < 0.4) continue;
+          const d = easeOut(u) * l.far * size;
+          pen.beginPath();
+          pen.arc(snap(x + l.dx * d + shift * 0.6), snap(y - 4 + l.dy * d - u * 5 * size + shift), r, 0, Math.PI * 2);
+          pen.fill();
+        }
+      }
+    });
+  }
+
+  /** Something heavy, or bright, has just come down: a jagged flash, dust thrown out sideways, a wave over the ground. */
+  crash(x: number, y: number, size: number, light: string, dust: string): void {
+    const spikes = Array.from({ length: 18 }, (_, i) => (i % 2 ? 0.46 : 0.8 + Math.random() * 0.45));
+    this.add(0.2, (pen, t) => {
+      for (const [colour, k] of [
+        [light, 1],
+        ['#ffffff', 0.62],
+      ] as const) {
+        const r = 25 * size * k * (t < 0.35 ? 0.6 + t * 1.3 : 1.05 - (t - 0.35) * 1.2);
+        pen.fillStyle = colour;
+        pen.beginPath();
+        spikes.forEach((far, i) => {
+          const a = (i / spikes.length) * Math.PI * 2 + 0.2;
+          pen.lineTo(snap(x + Math.cos(a) * r * far), snap(y - 7 * size + Math.sin(a) * r * far * 0.82));
+        });
+        pen.fill();
+      }
+    });
+    this.add(0.5, (pen, t) => {
+      pen.strokeStyle = light;
+      pen.globalAlpha = clamp((1 - t) * 1.6);
+      pen.lineWidth = Math.max(0.5, 3 * (1 - t));
+      pen.beginPath();
+      pen.ellipse(snap(x), snap(y - 1), (8 + easeOut(t) * 34) * size, (3 + easeOut(t) * 11) * size, 0, 0, Math.PI * 2);
+      pen.stroke();
+      pen.lineWidth = 1;
+      pen.globalAlpha = 1;
+    });
+    const stones = Array.from({ length: 11 }, (_, i) => ({
+      way: (i % 2 ? 1 : -1) * (0.3 + Math.random()),
+      up: 14 + Math.random() * 22,
+      r: 0.8 + Math.random() * 1.4,
+    }));
+    this.add(0.62, (pen, t) => {
+      for (const [i, st] of stones.entries()) {
+        pen.fillStyle = i % 3 ? dust : '#4f3029';
+        const high = Math.max(0, Math.sin(Math.min(1, t * 1.25) * Math.PI) * st.up);
+        pen.globalAlpha = clamp((1 - t) * 4);
+        pen.fillRect(snap(x + st.way * (6 + t * 30) * size), snap(y - 2 - high), st.r, st.r);
+      }
+      pen.globalAlpha = 1;
+    });
+    for (const way of [-1, 1]) this.puff(x + way * 15 * size, y + 1, 0.8 * size);
   }
 
   spark(x: number, y: number): void {

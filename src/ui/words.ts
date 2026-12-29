@@ -1,5 +1,5 @@
 import { percent, short, span } from '../core/format.ts';
-import { ABILITIES } from '../game/content/abilities.ts';
+import { ARMS, ART_LEVEL, ARTS, abilityOf, TREASURE } from '../game/content/abilities.ts';
 import { ENCHANTS, ROMAN } from '../game/content/enchants.ts';
 import { type Item, KIND, PERKS, RARITIES, STAT_IDS, STATS, UNIQUES } from '../game/content/items.ts';
 import { JOBS, METAL_NAMES, materialId, materialName, TOOLS } from '../game/content/materials.ts';
@@ -121,6 +121,14 @@ export interface Banner {
 function opensAt(skill: SkillId, level: number): string | null {
   const talent = TALENT_IDS.find((t) => TALENTS[t].skill === skill && TALENTS[t].level === level);
   if (talent) return `${TALENTS[talent].name}: ${TALENTS[talent].text.toLowerCase()}`;
+  const art = ARTS.find((a) => ART_LEVEL[a] === level);
+  if (art && skill === 'magic') return `${abilityOf(art, 'staff').name}, with a staff`;
+  if (art && skill === 'attack')
+    return art === 'breath'
+      ? `${abilityOf(art, 'sword').name}, with any weapon`
+      : `A new art for every weapon: ${ARMS.filter((a) => a !== 'staff')
+          .map((a) => abilityOf(art, a).name)
+          .join(', ')}`;
   const tier = (TIER_LEVEL as readonly number[]).indexOf(level);
   if (tier < 1) return null;
   if (skill === 'attack') return `You can wield ${METAL_NAMES[tier]?.toLowerCase()} weapons`;
@@ -180,7 +188,7 @@ export function tell(e: GameEvent): { line?: Line; banner?: Banner } {
       };
     }
     case 'treasure': {
-      const a = ABILITIES[e.id];
+      const a = TREASURE[e.id];
       return {
         line: { text: `You found the ${a.name}!`, icon: abilitySprite(e.id), tone: 'r4' },
         banner: { title: a.name, text: a.opens ?? a.text, icon: abilitySprite(e.id), grand: true },

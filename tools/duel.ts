@@ -28,7 +28,7 @@ for (const field of [0, 2, 4, 6, 8, 10, 12, 14]) {
     state.bosses.fill(1, 0, Math.floor(field / 3));
     const rune = materialId('rune', tier);
     state.bank = { [rune]: 1e6 };
-    for (const id in state.auto) state.auto[id as 'spin'] = false;
+    for (const id in state.auto) state.auto[id as 'quick'] = false;
     const g = new Game(state);
     let [kills, lost] = [0, 0];
     g.on((e) => {

@@ -1,10 +1,10 @@
-import type { AbilityId } from './abilities.ts';
+import type { TreasureId } from './abilities.ts';
 
 /** Things in the scenery that were not put there by nature. Each waits for the right treasure. */
 export interface Spot {
   /** The room of the picture it is in. */
   readonly room: string;
-  readonly tool: AbilityId;
+  readonly tool: TreasureId;
   readonly gives: 'piece' | 'bottle' | 'cache' | 'song';
   readonly text: string;
 }

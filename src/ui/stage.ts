@@ -1,5 +1,5 @@
 import { button, el, type Live } from '../core/dom.ts';
-import { ABILITIES } from '../game/content/abilities.ts';
+import { TREASURE } from '../game/content/abilities.ts';
 import { BOSS, REGIONS, TRAITS } from '../game/content/world.ts';
 import type { BuffId } from '../game/state.ts';
 import { boxOf, FINE } from '../scene/atlas.ts';
@@ -84,7 +84,7 @@ export class Stage {
         live.text(() => {
           const r = state.task.kind === 'dungeon' ? region(state.task.region) : null;
           const tool = r?.dungeon.treasure;
-          return tool && state.treasures.includes(tool) ? `Now! Shield, or ${ABILITIES[tool].name}` : 'Now! Raise your shield';
+          return tool && state.treasures.includes(tool) ? `Now! Shield, or ${TREASURE[tool].name}` : 'Now! Raise your shield';
         }, 'cast-hint'),
       ),
       () => (state.act.foe?.windup ?? 0) > 0,

@@ -2,7 +2,7 @@ import atlasOfWorld from '../../assets/world.json';
 import worldUrl from '../../assets/world.png';
 import { button, el, type Live } from '../../core/dom.ts';
 import { short, times } from '../../core/format.ts';
-import { ABILITIES } from '../../game/content/abilities.ts';
+import { TREASURE } from '../../game/content/abilities.ts';
 import { JOBS, type JobId, jobXp, materialId, materialName } from '../../game/content/materials.ts';
 import { spotIn } from '../../game/content/secrets.ts';
 import { levelOf, levelOfField, tierOfField } from '../../game/content/tiers.ts';
@@ -25,6 +25,8 @@ type Place = keyof typeof atlasOfWorld.places;
 const PLACES = Object.keys(atlasOfWorld.places) as Place[];
 const [WIDE, HIGH] = atlasOfWorld.size as [number, number];
 const share = (x: number, y: number): string => `left:${(x / WIDE) * 100}%;top:${(y / HIGH) * 100}%`;
+/** From the middle of a place on the map to the ground it stands on, in units. */
+const FOOT = 10;
 const GATHERING: readonly JobId[] = ['wood', 'mine', 'fish', 'rune'];
 
 let picked: Place | null = null;
@@ -110,7 +112,7 @@ function fieldCard(ui: Ui, live: Live, index: number): HTMLElement[] {
       state.elites[index] ? fact('crown', `Home of ${f.elite.name}`) : fact('crown', 'They say one of them has a name'),
       spot && !state.spots.includes(room)
         ? tip(
-            fact('question', state.treasures.includes(spot.tool) ? `Your ${ABILITIES[spot.tool].name} would do something here` : spot.text),
+            fact('question', state.treasures.includes(spot.tool) ? `Your ${TREASURE[spot.tool].name} would do something here` : spot.text),
             () => [spot.text, el('small', '', 'Look for it in the picture, and click it')],
           )
         : el('span'),
@@ -138,7 +140,7 @@ function dungeonCard(ui: Ui, live: Live, index: number): HTMLElement[] {
   const last = (index + 1) * FIELDS_PER_REGION - 1;
   const again = el('label', 'check', Object.assign(el('input'), { type: 'checkbox', checked: state.options.repeat }), 'Go again when done');
   again.querySelector('input')?.addEventListener('change', (e) => (state.options.repeat = (e.target as HTMLInputElement).checked));
-  const treasure = ABILITIES[dungeon.treasure];
+  const treasure = TREASURE[dungeon.treasure];
   return [
     picture(`lair-${index + 1}`, dungeon.name, el('div', 'standing one', dark(icon(sprite(dungeon.boss.id)), !beaten))),
     travel(ui, live, { kind: 'dungeon', region: index }, 'Go down', 'Down there now'),
@@ -257,42 +259,43 @@ function card(ui: Ui, live: Live, place: Place): HTMLElement[] {
   return closedCard(place);
 }
 
+/** A place on the map. It is painted there already: this is what one can point at, and what changes about it. */
 function mark(ui: Ui, live: Live, place: Place): HTMLElement {
   const { game } = ui;
   const { state } = game;
   const kind = kindOf(place);
   const n = numberOf(place);
-  const face =
-    { field: 'node-field', hall: 'node-dungeon', work: 'node-work', village: 'node-village', farm: 'node-farm' }[kind] ?? 'node-forge';
   const b = button(`mark ${kind}`, () => {
     picked = place;
     ui.click();
     live.update();
   });
   const [x, y] = atlasOfWorld.places[place] as [number, number];
-  b.style.cssText = share(x, y);
+  const [w, h] = atlasOfWorld.sizes[place] as [number, number];
+  b.style.cssText = `${share(x, y + FOOT)};width:${(Math.max(26, w) / WIDE) * 100}%;height:${(Math.max(22, h) / HIGH) * 100}%`;
+  const put = (what: HTMLElement, name: string): HTMLElement => {
+    what.classList.add(name);
+    return what;
+  };
   b.append(
     live.part(
-      () => (isOpen(ui, place) ? (kind === 'hall' && state.bosses[n] ? 2 : 1) : 0),
+      () =>
+        `${isOpen(ui, place)}/${kind === 'hall' ? state.bosses[n] : ''}/${kind === 'field' && game.fieldOpen(n) ? outlook(game, n).danger : ''}`,
       () => {
-        const open = isOpen(ui, place);
-        const base = icon(sprite(face));
-        if (!open) base.classList.add('shut');
-        const beaten = kind === 'hall' && (state.bosses[n] as number) > 0;
-        return [base, kind === 'field' && open ? icon(sprite(field(n).monster.id), 1) : null, beaten ? icon('bell', 1) : null];
+        if (!isOpen(ui, place)) return [put(icon(sprite('map-mist')), 'mist')];
+        if (kind === 'field')
+          return [put(icon(sprite(`map-flag-${outlook(game, n).danger}`)), 'flag'), put(icon(sprite(field(n).monster.id), 1), 'dweller')];
+        if (kind !== 'hall') return [];
+        const [dx, dy] = atlasOfWorld.doors[place as keyof typeof atlasOfWorld.doors] as [number, number];
+        const glow = put(icon(sprite('map-glow')), 'glow');
+        glow.style.left = `${((dx - x) / Math.max(26, w) + 0.5) * 100}%`;
+        glow.style.bottom = `${((y + FOOT - dy - 4.5) / Math.max(22, h)) * 100}%`;
+        return [glow, (state.bosses[n] as number) > 0 ? put(icon(sprite('map-bell')), 'rung') : null];
       },
       'part',
     ),
   );
-  if (kind === 'field') {
-    live.watch(
-      () => (game.fieldOpen(n) ? outlook(game, n).danger : -1),
-      (d) => {
-        b.dataset.danger = String(d);
-      },
-    );
-    b.append(live.show(icon('scroll', 1), () => state.bounty?.field === n));
-  }
+  if (kind === 'field') b.append(live.show(put(icon(sprite('map-notice')), 'notice'), () => state.bounty?.field === n));
   const label =
     kind === 'field'
       ? field(n).name
@@ -365,7 +368,7 @@ export const mapPanel: PanelBuilder = (ui, live) => {
             return [name];
           }
           return (atlasOfWorld.clouds[i] as [number, number][]).map(([cx, cy]) => {
-            const cloud = icon('cloud');
+            const cloud = icon(sprite(`map-cloud-${(cx * 7 + cy) % 3}`));
             cloud.classList.add('cloud');
             cloud.style.cssText += `;${share(cx, cy)}`;
             return cloud;
@@ -385,7 +388,7 @@ export const mapPanel: PanelBuilder = (ui, live) => {
     (place) => {
       const [x, y] = atlasOfWorld.places[place] as [number, number];
       you.style.left = `${(x / WIDE) * 100}%`;
-      you.style.top = `${(y / HIGH) * 100}%`;
+      you.style.top = `${((y + FOOT + 3) / HIGH) * 100}%`;
     },
   );
   land.append(you);

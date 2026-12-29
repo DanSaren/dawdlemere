@@ -40,7 +40,7 @@ changing any number.
 
 **A creature or place.** Add the field to `REGIONS` in `src/game/content/world.ts`. Draw the creature and its curio in
 `tools/art/sprites/`, give its elite some colours in `elites.ts`, draw its place as a small text map in
-`tools/art/rooms/maps.ts`, and put it on the map in `tools/art/world.ts`. Then `npm run art`.
+`tools/art/rooms/maps.ts`, give it a landmark in `tools/art/landmarks.ts` and a spot in `tools/art/world.ts`. Then `npm run art`.
 
 **Gear, a legendary piece, an enchantment.** `src/game/content/items.ts` and `enchants.ts`. A bonus to a figure is data
 only. Anything cleverer is one entry in `PERKS` and one line where it takes effect.
@@ -50,6 +50,9 @@ only. Anything cleverer is one entry in `PERKS` and one line where it takes effe
 
 **A spell.** `src/game/content/spells.ts` has the names and effects, `tools/art/sprites/spells.ts` paints what flies and
 what happens where it lands, and `src/scene/spells.ts` says how it gets there. Colours of the staff are in `GLOWS`.
+
+**An art.** What each weapon can do is in `src/game/content/abilities.ts`, its sign in `tools/art/sprites/arts.ts`, and
+how it looks in `src/scene/arts.ts`: one method for each, named after weapon and slot.
 
 **A building or a wish.** `src/game/content/village.ts`, plus a drawing in `tools/art/sprites/village.ts`.
 
@@ -91,7 +94,8 @@ everybody with the same numbers, so never paint a shadow into a sprite.
 **The hero** is a set of joints. `sprites/poses.ts` has the places of head, hands and feet for every frame,
 `sprites/outfit.ts` paints each piece of gear on them, one layer at a time, and `src/scene/look.ts` lays the layers worn
 over each other. A new pose is dressed at once, and new gear moves at once. How long each frame lasts, and when the tool
-lands, is in `SCORES` in `src/scene/motion.ts`; how each creature carries itself is in `GAITS`.
+lands, is in `SCORES` in `src/scene/motion.ts`; how each creature carries itself is in `GAITS`. How
+it thinks and runs is in `src/scene/creature.ts`; the browser test `chase` measures that whoever bites is there to bite.
 
 ## Releasing
 

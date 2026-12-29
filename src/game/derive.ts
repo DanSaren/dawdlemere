@@ -1,4 +1,4 @@
-import type { AbilityId } from './content/abilities.ts';
+import { type AbilityId, ART_LEVEL, ARTS } from './content/abilities.ts';
 import { ENCHANTS } from './content/enchants.ts';
 import {
   type Item,
@@ -196,9 +196,8 @@ export function derive(state: State): Derived {
   const trained = spell === null ? levels.attack : levels.magic;
   const magic = spell === null ? 1 : spellStrength(spell, weapon?.tier ?? 0) * (1 + stats.arcane) * unmetalled;
 
-  const abilities: AbilityId[] = ['shield'];
-  for (const id of ['spin', 'ember', 'mend', 'starfall'] as const) if (talents.has(id)) abilities.push(id);
-  abilities.push(...state.treasures);
+  // The arts of whatever is in hand, as far as one has got with it, and the treasures.
+  const abilities: AbilityId[] = [...ARTS.filter((id) => trained >= ART_LEVEL[id]), ...state.treasures];
 
   return {
     levels,

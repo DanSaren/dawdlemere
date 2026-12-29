@@ -383,62 +383,82 @@ button .cost {
 button.mark {
   position: absolute;
   z-index: 2;
-  display: grid;
-  place-items: center;
+  min-height: 0;
   padding: 0;
   border: 0;
   background: none;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -100%);
 }
-.mark:active {
-  transform: translate(-50%, -48%);
+.mark > .part {
+  position: static;
 }
-.mark > .part > .icon,
-.mark > .icon {
-  grid-area: 1 / 1;
+.mark .icon {
+  position: absolute;
+  pointer-events: none;
 }
-.mark.field > .part > .icon:nth-child(2) {
-  margin-top: -6px;
+.mark .flag {
+  right: -8px;
+  bottom: -6px;
 }
-.mark.hall > .part > .icon:nth-child(2) {
-  align-self: start;
-  justify-self: end;
-  margin: -8px -8px 0 0;
+/* Whoever lives there stands in front, on a shadow of their own. */
+.mark .dweller {
+  bottom: -5px;
+  left: 0;
 }
-.mark > .icon {
-  align-self: start;
-  justify-self: end;
-  margin: -10px -10px 0 0;
+.mark .dweller::before {
+  position: absolute;
+  right: -4px;
+  bottom: -1px;
+  z-index: -1;
+  width: 78%;
+  height: 5px;
+  background: rgb(20 32 58 / 40%);
+  border-radius: 50%;
+  content: "";
+}
+.mark .notice {
+  top: -6px;
+  right: -10px;
+}
+.mark .glow {
+  transform: translateX(-50%);
+}
+.mark .rung {
+  top: -8px;
+  right: -4px;
+}
+.mark .mist {
+  bottom: -8px;
+  left: 50%;
+  transform: translateX(-50%);
 }
 .mark:hover {
   z-index: 4;
-  filter: brightness(1.2);
 }
-.mark .shut {
-  filter: grayscale(0.7) brightness(0.62);
-}
-/* The rim of a field tells how it would go: green, yellow, orange, red. */
-.mark.field > .part > .icon:first-child {
-  border-radius: 50%;
-}
-.mark[data-danger="0"] > .part > .icon:first-child {
-  box-shadow: 0 0 0 3px #7fb850;
-}
-.mark[data-danger="1"] > .part > .icon:first-child {
-  box-shadow: 0 0 0 3px #f3cd4c;
-}
-.mark[data-danger="2"] > .part > .icon:first-child {
-  box-shadow: 0 0 0 3px #e8842f;
-}
-.mark[data-danger="3"] > .part > .icon:first-child {
-  box-shadow: 0 0 0 3px #d2383c;
+/* Four corners round the place that is looked at, fainter round the one pointed at. */
+.mark.on::after,
+.mark:hover::after,
+.mark:focus-visible::after {
+  --c: linear-gradient(#fffdf0, #fffdf0);
+  position: absolute;
+  inset: -8px -8px -10px;
+  background:
+    var(--c) 0 0 / 14px 3px,
+    var(--c) 0 0 / 3px 14px,
+    var(--c) 100% 0 / 14px 3px,
+    var(--c) 100% 0 / 3px 14px,
+    var(--c) 0 100% / 14px 3px,
+    var(--c) 0 100% / 3px 14px,
+    var(--c) 100% 100% / 14px 3px,
+    var(--c) 100% 100% / 3px 14px;
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 2px 0 var(--ink));
+  opacity: 0.55;
+  pointer-events: none;
+  content: "";
 }
 .mark.on::after {
-  position: absolute;
-  inset: -8px;
-  border: 3px solid #fffdf0;
-  box-shadow: 0 0 0 2px var(--ink);
-  content: "";
+  opacity: 1;
 }
 .mark.wanted::before {
   position: absolute;
@@ -461,20 +481,39 @@ button.mark {
   position: absolute;
   z-index: 3;
   pointer-events: none;
-  transform: translate(-89%, -84%);
+  transform: translate(-50%, -94%);
   transition:
     left 0.7s cubic-bezier(0.45, 0, 0.2, 1),
     top 0.7s cubic-bezier(0.45, 0, 0.2, 1);
+  width: 28px;
+  height: 36px;
+}
+.you::before {
+  position: absolute;
+  right: -4px;
+  bottom: 1px;
+  z-index: -1;
+  width: 26px;
+  height: 7px;
+  background: rgb(20 32 58 / 40%);
+  border-radius: 50%;
+  content: "";
 }
 .land-name {
   position: absolute;
   z-index: 1;
   font:
-    20px / 1 Title,
+    18px / 1 Title,
     Georgia,
     serif;
-  color: var(--text);
+  color: #fdf2d0;
   white-space: nowrap;
+  text-shadow:
+    0 1px 0 #2a1a1e,
+    1px 0 0 #2a1a1e,
+    -1px 0 0 #2a1a1e,
+    0 -1px 0 #2a1a1e,
+    1px 2px 0 rgb(42 26 30 / 70%);
   pointer-events: none;
   transform: translate(-50%, 0);
 }

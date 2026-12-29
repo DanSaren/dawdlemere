@@ -4,6 +4,7 @@
  */
 import type { Kind } from '../game/content/items.ts';
 import { TOOL_IDS, TOOLS, type ToolId } from '../game/content/materials.ts';
+import { isMage } from '../game/derive.ts';
 import type { Game } from '../game/game.ts';
 import { type Atlas, FINE, type Look, type PoseName, type SpriteName, snap } from './atlas.ts';
 import type { Effects } from './effects.ts';
@@ -53,6 +54,18 @@ const STAFF_TIP = 10.5;
 const toolOf = (job: string): ToolId | undefined =>
   TOOL_IDS.find((t) => (TOOLS[t].jobs as readonly string[]).includes(job === 'forge' ? 'smelt' : job));
 
+/** A special move: which drawing when, and where the hero is meanwhile, measured from where they stand. */
+export interface Stunt {
+  readonly life: number;
+  readonly act: (t: number) => readonly [act: string, frame: number];
+  readonly path: (t: number) => readonly [dx: number, dy: number];
+  readonly hidden?: (t: number) => boolean;
+  /** Looking the other way. */
+  readonly turned?: (t: number) => boolean;
+  /** With nothing in the hand. */
+  readonly bare?: (t: number) => boolean;
+}
+
 export class Performer {
   x = 120;
   y = 100;
@@ -67,6 +80,8 @@ export class Performer {
   /** Told when a tool lands, so that whatever it hits can answer. */
   struck: (job: string, cue: Cue) => void = () => {};
 
+  private trick: Stunt | null = null;
+  private tricked = 0;
   private walked = 0;
   private pace = 0;
   private dust = 0;
@@ -112,7 +127,17 @@ export class Performer {
 
   // ---- What happens to the hero
 
+  stunt(s: Stunt): void {
+    this.trick = s;
+    this.tricked = 0;
+    this.striking = -1;
+  }
+  private get part(): number {
+    return this.trick ? this.tricked / this.trick.life : 0;
+  }
   strike(): void {
+    // The special move goes first.
+    if (this.trick && this.part < 0.8) return;
     this.striking = 0;
     this.bump.push(this.side * 95);
   }
@@ -167,6 +192,10 @@ export class Performer {
     this.flash = Math.max(0, this.flash - dt);
     this.turn = Math.max(0, this.turn - dt);
     this.pose = Math.max(0, this.pose - dt);
+    if (this.trick) {
+      this.tricked += dt;
+      if (this.tricked >= this.trick.life || this.pose > 0) this.trick = null;
+    }
     this.bump.update(dt);
     this.squash.update(dt);
     if (heroKey(state) !== this.dressed) {
@@ -228,6 +257,10 @@ export class Performer {
   private now(): { name: PoseName; frame: number; act?: string } {
     const { state } = this.game;
     if (this.pose > 0) return { name: 'hero-lift', frame: 0 };
+    if (this.trick) {
+      const [act, frame] = this.trick.act(this.part);
+      return { name: `hero-${act}` as PoseName, frame, act };
+    }
     if (this.turn > 0) {
       const way = (['down', 'side', 'up', 'side'] as const)[Math.floor(this.turn * 26) % 4] as 'down';
       return { name: `hero-${way}`, frame: 0 };
@@ -273,6 +306,7 @@ export class Performer {
     [hx, hy, angle]: readonly [number, number, number, number],
     x: number,
     y: number,
+    left = this.side < 0,
   ): void {
     const degrees = angle + 45;
     const image = this.atlas.turned(name, degrees);
@@ -283,7 +317,7 @@ export class Performer {
     const [gx, gy] = [u * Math.cos(a) - v * Math.sin(a), u * Math.sin(a) + v * Math.cos(a)];
     pen.save();
     pen.translate(snap(x), snap(y));
-    if (this.side < 0) pen.scale(-1, 1);
+    if (left) pen.scale(-1, 1);
     pen.drawImage(image, snap(hx - gx - size / 2), snap(hy - gy - size / 2), size, size);
     pen.restore();
   }
@@ -296,8 +330,12 @@ export class Performer {
 
   cast(pen: CanvasRenderingContext2D, lie: readonly [number, number]): void {
     if (this.game.state.act.phase === 'down') return;
+    if (this.trick?.hidden?.(this.part)) return;
     const { name, frame } = this.now();
-    this.figure.cast(pen, name, this.x + this.bump.x, this.y, lie, { frame, flip: this.side < 0 });
+    const [dx, dy] = this.trick?.path(this.part) ?? [0, 0];
+    // In the air the shadow is somewhere else.
+    const flip = this.side < 0 !== (this.trick?.turned?.(this.part) ?? false);
+    this.figure.cast(pen, name, this.x + dx + this.bump.x - dy * lie[0], this.y - dy * lie[1], lie, { frame, flip });
   }
 
   draw(pen: CanvasRenderingContext2D): void {
@@ -305,14 +343,18 @@ export class Performer {
     const { act, gear } = game.state;
     if (act.phase === 'down') return this.lie(pen);
     const { name, frame, act: move } = this.now();
-    const [x, y] = [this.x + this.bump.x, this.y];
-    const left = this.side < 0;
+    const { trick, part } = this;
+    if (trick?.hidden?.(part)) return;
+    const [dx, dy] = trick?.path(part) ?? [0, 0];
+    const [x, y] = [this.x + this.bump.x + dx, this.y + dy];
+    const turned = trick?.turned?.(part) === true;
+    const left = this.side < 0 !== turned;
     const breath = this.moving || this.working ? 0 : Math.sin(this.time * 2.4) * 0.008;
     const tall = 1 + this.squash.x * 0.1 + breath;
     const look: Look = { frame, flip: left, tall, wide: 2 - tall, ...(this.flash > 0 ? { tint: 'white' as const } : {}) };
     const hand = move ? HANDS[move]?.[frame] : undefined;
-    const tool = move ? this.inHand(move) : undefined;
-    if (hand && tool && hand[3]) this.hold(pen, tool, hand, x, y);
+    const tool = move && !trick?.bare?.(part) ? this.inHand(move) : undefined;
+    if (hand && tool && hand[3]) this.hold(pen, tool, hand, x, y, left);
     if (this.moving && gear.weapon && game.state.task.kind !== 'job' && game.state.task.kind !== 'forge')
       this.hold(
         pen,
@@ -322,15 +364,45 @@ export class Performer {
         y,
       );
     this.figure.draw(pen, name, x, y, look);
-    if (hand && tool && !hand[3]) this.hold(pen, tool, hand, x, y);
-    if (move === 'cast' && hand) this.gather(pen, hand);
+    if (hand && tool && !hand[3]) this.hold(pen, tool, hand, x, y, left);
+    if (move === 'cast' && hand && tool && isMage(game.state)) this.gather(pen, hand);
     else if (move && this.striking >= 0 && this.striking < 0.17) this.smear(pen, move, x, y);
     if (this.pose > 0) {
       const up = easeInOut((1.7 - this.pose) * 5);
       atlas.draw(pen, this.held, x, y - 18 - up * 3 - Math.sin(this.time * 5) * 0.5, { plain: true });
     }
-    if (act.shield > 0) atlas.draw(pen, gear.shield ? itemSprite(gear.shield) : 'skill-guard', x + (left ? -8 : 8), y - 1);
+    if (act.shield > 0 && isMage(game.state)) this.bubble(pen, x, y);
+    else if (act.shield > 0) atlas.draw(pen, gear.shield ? itemSprite(gear.shield) : 'skill-guard', x + (left ? -8 : 8), y - 1);
     if (this.working && this.job === 'fish' && hand) this.drawLine(pen, hand);
+  }
+
+  /** A ward: round, and not quite there. */
+  private bubble(pen: CanvasRenderingContext2D, x: number, y: number): void {
+    const left = this.game.state.act.shield;
+    const r = 19 + Math.sin(this.time * 9) * 0.6 + clamp(left * 4 - 3.6) * 5;
+    const [cx, cy] = [snap(x), snap(y - 13)];
+    pen.globalAlpha = Math.min(1, left * 5);
+    pen.fillStyle = 'rgba(98,174,224,.24)';
+    pen.beginPath();
+    pen.arc(cx, cy, r, 0, Math.PI * 2);
+    pen.fill();
+    for (const [colour, width, less] of [
+      ['#3f74c0', 1.5, 0],
+      ['#b3e5f0', 0.75, 1],
+    ] as const) {
+      pen.strokeStyle = colour;
+      pen.lineWidth = width;
+      pen.beginPath();
+      pen.arc(cx, cy, r - less, 0, Math.PI * 2);
+      pen.stroke();
+    }
+    pen.strokeStyle = '#ffffff';
+    pen.lineWidth = 1.5;
+    pen.beginPath();
+    pen.arc(cx, cy, r - 4, Math.PI * 1.08, Math.PI * 1.36);
+    pen.stroke();
+    pen.lineWidth = 1;
+    pen.globalAlpha = 1;
   }
 
   /** Light that collects at the end of the staff, and goes with the spell. */

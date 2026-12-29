@@ -1,9 +1,9 @@
 import { button, el, type Live } from '../core/dom.ts';
 import { short } from '../core/format.ts';
-import { ABILITIES, ABILITY_IDS, type AbilityId } from '../game/content/abilities.ts';
+import { ABILITY_IDS, type Ability, type AbilityId, ART_LEVEL, isTreasure } from '../game/content/abilities.ts';
 import { JOBS, MEAL_HEALS, materialId, materialName } from '../game/content/materials.ts';
 import { POTIONS } from '../game/content/potions.ts';
-import { LEVEL_XP, MAX_LEVEL, SKILLS, type SkillId, TALENTS } from '../game/content/skills.ts';
+import { LEVEL_XP, MAX_LEVEL, SKILLS, type SkillId } from '../game/content/skills.ts';
 import { SPARK, spellName } from '../game/content/spells.ts';
 import { lessonStep } from '../game/content/tiers.ts';
 import { REGIONS } from '../game/content/world.ts';
@@ -11,7 +11,7 @@ import { HEART, isMage } from '../game/derive.ts';
 import { useAbility } from '../game/systems/combat.ts';
 import { foeInterest, interest } from '../game/systems/growth.ts';
 import { claimQuest, currentQuest, questReady } from '../game/systems/trade.ts';
-import { abilitySprite, spellSprite, sprite } from '../scene/look.ts';
+import { spellSprite, sprite } from '../scene/look.ts';
 import type { Ui } from './context.ts';
 import { icon } from './icon.ts';
 import { lessonWords } from './panels/parts.ts';
@@ -46,13 +46,15 @@ export function abilityBar(ui: Ui, live: Live): { node: HTMLElement; press: (n: 
   };
   const node = el('div', 'abilities');
   ABILITY_IDS.forEach((id, n) => {
-    const a = ABILITIES[id];
+    // What it is depends on what is in the hand, so it is looked up every time.
+    const a = (): Ability => game.ability(id);
+    const arm = (): string => game.state.gear.weapon?.kind ?? 'sword';
     const b = button('slot ability', () => cast(id));
     b.append(
       live.part(
-        () => (known(id) ? 1 : 0),
+        () => `${known(id)}/${isTreasure(id) ? '' : arm()}`,
         () => {
-          const face = icon(known(id) || id in TALENTS ? abilitySprite(id) : 'question');
+          const face = icon(known(id) || !isTreasure(id) ? sprite(a().icon) : 'question');
           if (!known(id)) face.classList.add('ghost');
           return face;
         },
@@ -75,21 +77,24 @@ export function abilityBar(ui: Ui, live: Live): { node: HTMLElement; press: (n: 
     tip(b, () =>
       known(id)
         ? [
-            el('b', '', a.name),
-            a.text,
+            el('b', '', a().name),
+            a().text,
             el(
               'small',
               '',
-              `${a.power ? `${a.power} times a blow, ` : ''}ready every ${Math.round(game.cooldown(id))}s. Key ${(n + 1) % 10}${id === 'shield' ? ' or space' : ''}.`,
+              `${a().power ? `${a().power} times a blow, ` : ''}ready every ${Math.round(game.cooldown(id))}s. Key ${(n + 1) % 10}${id === 'shield' ? ' or space' : ''}.`,
             ),
           ]
         : [
-            id in TALENTS
-              ? `${a.name}: learned at ${SKILLS[TALENTS[id as keyof typeof TALENTS].skill].name} ${TALENTS[id as keyof typeof TALENTS].level}`
-              : 'Somewhere, a chest has this in it',
+            isTreasure(id)
+              ? 'Somewhere, a chest has this in it'
+              : `${a().name}: learned at ${isMage(game.state) ? 'Magic' : 'Attack'} ${ART_LEVEL[id]}`,
           ],
     );
-    b.setAttribute('aria-label', a.name);
+    live.watch(
+      () => a().name,
+      (name) => b.setAttribute('aria-label', name),
+    );
     node.append(b);
   });
   return { node, press: (n) => cast(ABILITY_IDS[n] as AbilityId) };

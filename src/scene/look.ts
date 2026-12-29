@@ -1,6 +1,7 @@
 import ramps from '../assets/ramps.json';
 import wardrobe from '../assets/wardrobe.json';
-import { ABILITIES } from '../game/content/abilities.ts';
+import { type AbilityId, abilityOf } from '../game/content/abilities.ts';
+import type { Kind } from '../game/content/items.ts';
 import { type Item, KIND } from '../game/content/items.ts';
 import type { ToolId } from '../game/content/materials.ts';
 import type { State } from '../game/state.ts';
@@ -15,7 +16,7 @@ export function sprite(name: string): SpriteName {
 export const curioSprite = (monster: string): SpriteName => sprite(`curio-${monster}`);
 /** The sign of a spell; -1 is the spark. */
 export const spellSprite = (tier: number): SpriteName => sprite(`cast-${tier + 1}`);
-export const abilitySprite = (id: keyof typeof ABILITIES): SpriteName => sprite(ABILITIES[id].icon);
+export const abilitySprite = (id: AbilityId, arm?: Kind): SpriteName => sprite(abilityOf(id, arm).icon);
 
 export type Way = 'down' | 'up' | 'left' | 'right';
 

@@ -123,7 +123,7 @@ export const KIND: Readonly<Record<Kind, KindInfo>> = {
   hat: {
     slot: 'head',
     name: 'Wizard’s Hat',
-    guard: 0.11,
+    guard: 0.12,
     needs: 'magic',
     innate: { arcane: 0.1 },
     trait: 'Cloth',
@@ -148,7 +148,7 @@ export const KIND: Readonly<Record<Kind, KindInfo>> = {
     trait: 'Light',
     recipe: { hide: 7, bar: 1 },
   },
-  robe: { slot: 'body', name: 'Robe', guard: 0.19, needs: 'magic', innate: { arcane: 0.2 }, trait: 'Cloth', recipe: { hide: 4, rune: 6 } },
+  robe: { slot: 'body', name: 'Robe', guard: 0.22, needs: 'magic', innate: { arcane: 0.2 }, trait: 'Cloth', recipe: { hide: 4, rune: 6 } },
   gloves: { slot: 'hands', name: 'Gloves', guard: 0.09, needs: 'defence', recipe: { hide: 4 } },
   boots: { slot: 'feet', name: 'Boots', guard: 0.09, needs: 'defence', recipe: { hide: 3, bar: 1 } },
   cloak: { slot: 'cloak', name: 'Cloak', guard: 0.08, needs: 'defence', recipe: { hide: 5 } },

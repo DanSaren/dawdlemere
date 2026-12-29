@@ -15,7 +15,7 @@ for (const [slot, kind] of [
   caster.gear[slot] = { id: 9000 + slot.length, kind, tier: 5, rarity: 2, stats: {} };
 delete caster.gear.shield;
 caster.bank['rune-6'] = 240;
-for (const id of ['spin', 'ember', 'starfall', 'bomb', 'bow'] as const) caster.auto[id] = false;
+for (const id of ['quick', 'strong', 'finale', 'bomb', 'bow'] as const) caster.auto[id] = false;
 const PICTURES = [
   { name: 'road', save: traveller(2, 40), tab: 'Map', task: { kind: 'field', field: 4 }, step: 0, wait: 2600, size: [1180, 820] },
   {
