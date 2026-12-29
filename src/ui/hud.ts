@@ -1,16 +1,22 @@
 import { button, el, type Live } from '../core/dom.ts';
 import { short } from '../core/format.ts';
 import { ABILITIES, ABILITY_IDS, type AbilityId } from '../game/content/abilities.ts';
-import { MEAL_HEALS, materialId } from '../game/content/materials.ts';
+import { JOBS, MEAL_HEALS, materialId, materialName } from '../game/content/materials.ts';
+import { POTIONS } from '../game/content/potions.ts';
+import { LEVEL_XP, MAX_LEVEL, SKILLS, type SkillId, TALENTS } from '../game/content/skills.ts';
+import { lessonStep } from '../game/content/tiers.ts';
+import { REGIONS } from '../game/content/world.ts';
 import { HEART } from '../game/derive.ts';
 import { useAbility } from '../game/systems/combat.ts';
+import { foeInterest, interest } from '../game/systems/growth.ts';
 import { claimQuest, currentQuest, questReady } from '../game/systems/trade.ts';
 import { abilitySprite, sprite } from '../scene/look.ts';
 import type { Ui } from './context.ts';
 import { icon } from './icon.ts';
-import { showPage } from './panels/parts.ts';
+import { lessonWords } from './panels/parts.ts';
+import { levelShare } from './panels/skills.ts';
 import { tip } from './tooltip.ts';
-import { rewardWords } from './words.ts';
+import { rewardWords, span, taskWords } from './words.ts';
 
 function hearts(ui: Ui, live: Live): HTMLElement {
   const { game } = ui;
@@ -45,13 +51,13 @@ export function abilityBar(ui: Ui, live: Live): { node: HTMLElement; press: (n: 
       live.part(
         () => (known(id) ? 1 : 0),
         () => {
-          const face = icon(known(id) || id === 'spin' ? abilitySprite(id) : 'question');
+          const face = icon(known(id) || id in TALENTS ? abilitySprite(id) : 'question');
           if (!known(id)) face.classList.add('ghost');
           return face;
         },
         'part',
       ),
-      el('kbd', '', String(n + 1)),
+      el('kbd', '', String((n + 1) % 10)),
     );
     const shade = el('span', 'shade');
     b.append(shade);
@@ -63,10 +69,7 @@ export function abilityBar(ui: Ui, live: Live): { node: HTMLElement; press: (n: 
     live.toggle(b, 'now', () => {
       const { foe } = game.state.act;
       if (!foe?.windup || !known(id) || game.ready(id) < 1) return false;
-      return (
-        id === 'shield' ||
-        (game.state.task.kind === 'dungeon' && ['bomb', 'bow', 'grapnel', 'lamp', 'handbell'][game.state.task.region] === id)
-      );
+      return id === 'shield' || (game.state.task.kind === 'dungeon' && REGIONS[game.state.task.region]?.dungeon.treasure === id);
     });
     tip(b, () =>
       known(id)
@@ -76,10 +79,14 @@ export function abilityBar(ui: Ui, live: Live): { node: HTMLElement; press: (n: 
             el(
               'small',
               '',
-              `${a.power ? `${a.power} times a blow, ` : ''}ready every ${Math.round(a.cooldown * game.derived.cooldown)}s. Key ${n + 1}${id === 'shield' ? ' or space' : ''}.`,
+              `${a.power ? `${a.power} times a blow, ` : ''}ready every ${Math.round(game.cooldown(id))}s. Key ${(n + 1) % 10}${id === 'shield' ? ' or space' : ''}.`,
             ),
           ]
-        : [id === 'spin' ? 'Learned at Swordplay 5' : 'Somewhere, a chest has this in it'],
+        : [
+            id in TALENTS
+              ? `${a.name}: learned at ${SKILLS[TALENTS[id as keyof typeof TALENTS].skill].name} ${TALENTS[id as keyof typeof TALENTS].level}`
+              : 'Somewhere, a chest has this in it',
+          ],
     );
     b.setAttribute('aria-label', a.name);
     node.append(b);
@@ -104,6 +111,114 @@ function food(ui: Ui, live: Live): HTMLElement {
   return node;
 }
 
+/** The skills a task trains. */
+function training(ui: Ui): SkillId[] {
+  const { task, stance, gear } = ui.game.state;
+  if (task.kind === 'job') return [JOBS[task.job].skill];
+  if (task.kind === 'forge') return ['smith'];
+  const arm: SkillId = gear.weapon?.kind === 'staff' ? 'magic' : 'attack';
+  return stance === 'bold' ? [arm, 'health'] : stance === 'wary' ? ['defence', 'health'] : [arm, 'defence', 'health'];
+}
+
+/** What the hero is doing, how the work is coming along, and what it teaches. */
+function doing(ui: Ui, live: Live): HTMLElement {
+  const { game } = ui;
+  const { state } = game;
+  // Experience a minute, measured, so that it is right whatever helps or hinders.
+  const gauges = new Map<SkillId, { time: number; xp: number; pace: number }>();
+  const pace = (id: SkillId): number => {
+    const g = gauges.get(id) ?? { time: state.time, xp: state.xp[id], pace: 0 };
+    gauges.set(id, g);
+    const passed = state.time - g.time;
+    if (passed >= 12) {
+      const now = (state.xp[id] - g.xp) / passed;
+      Object.assign(g, { time: state.time, xp: state.xp[id], pace: g.pace && passed < 20 ? g.pace * 0.6 + now * 0.4 : now });
+    }
+    return g.pace;
+  };
+  const left = (id: SkillId): string => {
+    const level = game.derived.levels[id];
+    if (level >= MAX_LEVEL) return 'As far as it goes';
+    const speed = pace(id);
+    return speed > 0
+      ? `Level ${level + 1} in about ${span(((LEVEL_XP[level + 1] as number) - state.xp[id]) / speed)}`
+      : 'Hard to say how long yet';
+  };
+  const worth = (id: SkillId): number => {
+    const { task } = state;
+    if (task.kind === 'job' || task.kind === 'forge') return interest(game, id, task.tier);
+    return foeInterest(game, id, task.kind === 'field' ? task.field : task.region * 3 + 2);
+  };
+  return live.part(
+    () => `${JSON.stringify(state.task)}/${training(ui).join()}`,
+    (inner) => {
+      const { title, icon: face } = taskWords(state.task);
+      const chips = training(ui).map((id) => {
+        const chip = tip(
+          el(
+            'button',
+            'chip-skill',
+            icon(sprite(SKILLS[id].icon), 1),
+            inner.text(() => {
+              pace(id);
+              return game.derived.levels[id];
+            }),
+            inner.bar('thin', () => levelShare(state.xp[id], game.derived.levels[id])),
+          ),
+          () => [el('b', '', `${SKILLS[id].name} ${game.derived.levels[id]}`), left(id), lessonWords(worth(id))],
+        );
+        chip.type = 'button';
+        chip.addEventListener('click', () => ui.open('skills', id));
+        inner.watch(
+          () => lessonStep(worth(id)),
+          (step) => (chip.dataset.lesson = String(step)),
+        );
+        return chip;
+      });
+      const steady = state.task.kind === 'job' || state.task.kind === 'forge';
+      return el(
+        'div',
+        'doing',
+        icon(face),
+        el(
+          'div',
+          'grow',
+          el('b', '', title),
+          steady
+            ? inner.bar('thin gold', () => (state.act.phase === 'work' ? 1 - state.act.left / state.act.total : 0))
+            : inner.text(
+                () =>
+                  ({ walk: 'On the way', fight: 'Fighting', open: 'Opening a chest', down: 'Getting up again', work: '' })[state.act.phase],
+                'faint',
+              ),
+        ),
+        ...chips,
+      );
+    },
+  );
+}
+
+/** Potions at work, with the time they have left. */
+function flasks(ui: Ui, live: Live): HTMLElement {
+  const { state } = ui.game;
+  return live.part(
+    () => state.flasks.map((f) => f.tier).join(),
+    (inner) =>
+      state.flasks.map((f) =>
+        tip(
+          el(
+            'div',
+            'purse-item',
+            icon(sprite(materialId('potion', f.tier)), 1),
+            inner.text(() => `${Math.ceil(f.left / 60)}m`, 'faint'),
+          ),
+          () => [materialName(materialId('potion', f.tier)), el('small', '', `More ${POTIONS[f.tier]?.text}`)],
+        ),
+      ),
+    'part',
+  );
+}
+
 /** Hearts, purse and what to do next. */
 export function hud(ui: Ui, live: Live): HTMLElement[] {
   const { game } = ui;
@@ -125,9 +240,9 @@ export function hud(ui: Ui, live: Live): HTMLElement[] {
     'gold-line',
     icon('coin'),
     live.text(() => short(state.gold), 'gold-count'),
-    live.text(() => `+${short(game.derived.rate, 1)}/s`, 'faint'),
+    live.text(() => (game.derived.rate ? `+${short(game.derived.rate * 60, 1)}/min` : ''), 'faint'),
   );
-  const status = el('div', 'status', hearts(ui, live), el('div', 'purse', food(ui, live), fairies, gold));
+  const status = el('div', 'status', hearts(ui, live), el('div', 'purse', flasks(ui, live), food(ui, live), fairies, gold));
 
   const errand = live.part(
     () => state.quest,
@@ -138,8 +253,7 @@ export function hud(ui: Ui, live: Live): HTMLElement[] {
       const text = el('button', 'errand-text', el('b', '', quest.title), el('span', '', quest.text));
       text.type = 'button';
       text.addEventListener('click', () => {
-        if (quest.title === 'Sharp Enough') showPage('hero', 'Fittings');
-        ui.open(quest.at);
+        ui.open(quest.at, quest.show);
         ui.click();
       });
       const claim = button(
@@ -164,5 +278,5 @@ export function hud(ui: Ui, live: Live): HTMLElement[] {
     },
     'part',
   );
-  return [status, errand];
+  return [status, doing(ui, live), errand];
 }

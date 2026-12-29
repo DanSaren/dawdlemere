@@ -38,26 +38,46 @@
 .tabs {
   display: flex;
   gap: 2px;
-  padding: 0 6px;
+  padding: 0 4px;
 }
-.tabs button {
-  flex: 1;
-  height: 52px;
+.tabs button:has(> .icon) {
+  position: relative;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  height: 68px;
   margin-bottom: -8px;
-  padding: 0 0 6px;
+  padding: 0 0 5px;
   border-image-source: url("../assets/frames/card.png");
+  color: var(--faint);
+  font-size: 18px;
 }
 .tabs button:active {
   transform: none;
 }
 .tabs button.on {
   border-image-source: url("../assets/frames/panel.png");
+  color: var(--gold);
 }
 .tabs button:not(.on) .icon {
-  opacity: 0.65;
+  opacity: 0.75;
+}
+.tabs button:hover {
+  color: var(--text);
 }
 .tabs button:hover .icon {
   opacity: 1;
+}
+/* Something in there is waiting. */
+.call {
+  position: absolute;
+  top: -3px;
+  right: 0;
+  width: 10px;
+  height: 10px;
+  background: var(--good);
+  outline: 2px solid var(--ink);
 }
 
 .panel-body {
@@ -95,6 +115,10 @@
 .narrow .stage {
   margin: 0 auto;
 }
+.narrow .tabs button {
+  height: 62px;
+  font-size: 16px;
+}
 .narrow .log {
   flex: none;
   height: 84px;
@@ -110,7 +134,8 @@
 }
 .mini .side,
 .mini .log,
-.mini .errand {
+.mini .errand,
+.mini .doing {
   display: none;
 }
 .mini .left {
@@ -122,7 +147,16 @@
   border: 0;
 }
 .mini .abilities {
+  flex-wrap: nowrap;
   gap: 2px;
+}
+.mini .ability {
+  flex: 0 1 46px;
+  min-width: 0;
+  height: 44px;
+}
+.mini .pipe-button {
+  display: none;
 }
 .mini .purse {
   flex-wrap: nowrap;

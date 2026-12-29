@@ -38,9 +38,10 @@ g.on((e) => {
   if (e.type === 'item' && e.item.unique) log(`legendary: ${e.item.unique}`);
   if (e.type === 'pet') log(`pet: ${e.id}`);
   if (e.type === 'festival') log(`festival +${e.lanterns}`);
-  if (e.type === 'item' && e.from === 'forge' && e.item.tier > (forged.get(e.item.kind) ?? -1)) forged.set(e.item.kind, e.item.tier);
+  if (e.type === 'item' && e.from === 'forge')
+    forged.set(`${e.item.kind}/${e.item.tier}`, (forged.get(`${e.item.kind}/${e.item.tier}`) ?? 0) + 1);
 });
-const forged = new Map<Kind, number>();
+const forged = new Map<string, number>();
 
 const { levels } = { levels: () => g.derived.levels };
 const reach = (skill: keyof ReturnType<typeof levels>): number => {
@@ -82,7 +83,7 @@ function toPay(price: Price, patience: number): Task | null {
   return null;
 }
 
-const ARMOUR: Kind[] = ['sword', 'shield', 'plate', 'helm', 'boots', 'gloves', 'cloak'];
+const ARMOUR: Kind[] = ['shield', 'plate', 'helm', 'boots', 'gloves', 'cloak'];
 
 function shop(): void {
   while (claimQuest(g));
@@ -123,10 +124,12 @@ function choose(): [string, Task] {
   // Gear of the best metal for every place that lags behind it.
   const smith = Math.min(reach('smith'), Math.max(reach('attack'), reach('defence')));
   const wanted = Math.min(9, tierOfField(field));
-  for (const kind of ARMOUR) {
+  const arm: Kind = s.gear.weapon?.kind === 'staff' ? 'staff' : 'sword';
+  for (const kind of [arm, ...ARMOUR]) {
     const worn = s.gear[KIND[kind].slot];
     const tier = Math.min(wanted, Math.max(smith, 0));
-    if (worn && worn.tier >= tier) continue;
+    // A few tries are enough: what is worn may simply be better.
+    if ((worn && worn.tier >= tier) || (forged.get(`${kind}/${tier}`) ?? 0) > 5) continue;
     if (levels()[KIND[kind].needs ?? 'defence'] < levelOf(tier)) continue;
     const task: Task = { kind: 'forge', item: kind, tier };
     if (!g.refusal(task)) return ['forge', task];

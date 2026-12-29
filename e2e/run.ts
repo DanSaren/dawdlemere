@@ -26,7 +26,7 @@ async function open(
   await page.goto(`${url}icon.svg`);
   await page.evaluate((text) => {
     localStorage.clear();
-    if (text) localStorage.setItem('dawdlemere-save', text);
+    if (text) localStorage.setItem('dawdlemere-save-2', text);
   }, save && JSON.stringify(save));
   await page.goto(`${url}?test`);
   await page.waitForSelector('.stage');
@@ -61,38 +61,56 @@ async function reads(page: Page, selector: string, pattern: RegExp): Promise<voi
     .catch(async () => assert.match(await text(page, selector), pattern));
 }
 
-/** The very first minute, by hand. */
+/** The very first minutes, by hand. */
 const beginning: Part = async (browser, url) => {
   const { page, errors } = await open(browser, url);
   await reads(page, '.log', /no hurry/);
   await reads(page, '.errand', /Out the Door/);
-  await page.waitForFunction(() => game.state.counts.kills >= 3, { timeout: 60000 });
+  await reads(page, '.sheet', /Puddlings, level 1/);
+  // The first one in real time; the other two would only be more of the same.
+  await page.waitForFunction(() => game.state.counts.kills >= 1, { timeout: 60000 });
+  await page.evaluate(() => {
+    while (game.state.counts.kills < 3) game.tick();
+  });
   await press(page, '.errand', 'Claim');
-  await reads(page, '.errand', /Something That Hums/);
-  await tab(page, 'Village');
-  await press(page, '.row', 'Buy 1');
-  assert.equal(await page.evaluate(() => game.state.buildings.beehive), 1);
-  await press(page, '.errand', 'Claim');
-  await tab(page, 'Work');
-  await press(page, '.row', 'Start');
+  await reads(page, '.errand', /Mind the Hedges/);
+  await tab(page, 'Skills');
+  await page.click('.skill[aria-label="Woodcutting"]');
+  await page.click('.tile[aria-label="Alder log"]');
+  await reads(page, '.offer', /Needs Woodcutting 8/);
+  await page.click('.tile[aria-label="Apple log"]');
   await reads(page, '.place', /Felling apple logs/);
+  await reads(page, '.offer', /Teaches a lot/);
   await page.waitForFunction(() => (game.state.bank['log-1'] ?? 0) > 0, { timeout: 15000 });
+  await tab(page, 'Village');
+  assert.ok(await page.$eval('.order button', (b) => (b as HTMLButtonElement).disabled), 'a beehive takes wood and gold');
+  await page.evaluate(() => {
+    game.state.gold = 100;
+    game.state.bank['log-1'] = 20;
+  });
+  await press(page, '.order', 'Build');
+  assert.equal(await page.evaluate(() => game.state.buildings.beehive), 1);
+  assert.equal(await page.evaluate(() => game.state.bank['log-1']), 14);
   assert.deepEqual(errors, []);
-  return 'three foes, a beehive and a log';
+  return 'three foes, a log and a beehive';
 };
 
-/** Clicks in the picture: grass, a foe, a secret, a wisp. */
+const canvasBox = (page: Page): Promise<{ x: number; y: number; k: number }> =>
+  page.$eval('.stage canvas', (c) => {
+    const r = c.getBoundingClientRect();
+    return { x: r.left, y: r.top, k: r.width / 240 };
+  });
+
+/** Clicks in the picture: grass, a secret, a wisp, buried treasure. */
 const picture: Part = async (browser, url) => {
   const save = traveller(1, 34);
-  save.secrets = [];
+  save.spots = [];
+  save.map = { field: 0, x: 60, y: 92 };
   save.task = save.last = { kind: 'field', field: 0 };
   save.act = { ...save.act, phase: 'walk', left: 1, foe: null, step: 0 };
   const { page, errors } = await open(browser, url, save);
   await sleep(1200);
-  const box = await page.$eval('.stage canvas', (c) => {
-    const r = c.getBoundingClientRect();
-    return { x: r.left, y: r.top, k: r.width / 240 };
-  });
+  const box = await canvasBox(page);
   const at = (x: number, y: number): Promise<void> => page.mouse.click(box.x + x * box.k, box.y + y * box.k);
   const { tufts, secrets } = JSON.parse(readFileSync(new URL('../src/assets/rooms.json', import.meta.url), 'utf8'))['field-1'];
   const before = await page.evaluate(() => game.state.counts.cut);
@@ -100,7 +118,13 @@ const picture: Part = async (browser, url) => {
   await at(tufts[0][0], tufts[0][1] - 5);
   assert.equal(await page.evaluate(() => game.state.counts.cut), before + 1, 'grass is cut once');
   await at(secrets[0][0], secrets[0][1] - 8);
-  await page.waitForFunction(() => game.state.secrets.includes(0), { timeout: 3000 });
+  await page.waitForFunction(() => game.state.spots.includes('field-1'), { timeout: 3000 });
+  // The ground may be covered by somebody passing, so a few tries around the cross are fair.
+  for (let i = 0; i < 12 && (await page.evaluate(() => game.state.map !== null)); i++) {
+    await at(56 + (i % 4) * 3, 89 + (i % 3) * 3);
+    await sleep(250);
+  }
+  assert.equal(await page.evaluate(() => game.state.counts.maps), 1, 'X marks the spot');
   await page.evaluate(() => {
     game.state.wisp.next = 0;
   });
@@ -113,13 +137,45 @@ const picture: Part = async (browser, url) => {
   }
   assert.equal(await page.evaluate(() => game.state.counts.wisps), wisps + 1);
   assert.deepEqual(errors, []);
-  return 'grass, a secret and a wisp';
+  return 'grass, a secret, a treasure and a wisp';
+};
+
+/** What nobody tells you: hens, rumours, coins, a song, and an old habit of the fingers. */
+const oddities: Part = async (browser, url) => {
+  const save = traveller(1, 34);
+  save.songs = [];
+  const { page, errors } = await open(browser, url, save);
+  await tab(page, 'Village');
+  await sleep(1200);
+  const box = await canvasBox(page);
+  const at = (x: number, y: number): Promise<void> => page.mouse.click(box.x + x * box.k, box.y + y * box.k);
+  // The curtain opens in its own time, and somebody may be standing in front of the hen.
+  for (const end = Date.now() + 15000; Date.now() < end && !(await page.evaluate(() => game.state.deeds.includes('hens'))); ) {
+    await at(88, 55);
+    await sleep(60);
+  }
+  assert.ok(await page.evaluate(() => game.state.deeds.includes('hens')), 'the hens have a limit');
+  for (let i = 0; i < 5; i++) await at(40, 152);
+  assert.ok(await page.evaluate(() => game.state.deeds.includes('wishing')));
+  await at(167, 48);
+  await reads(page, '.sheet', /Windmill/);
+  for (const key of ['Up', 'Up', 'Down', 'Down', 'Left', 'Right', 'Left', 'Right']) await page.keyboard.press(`Arrow${key}` as 'ArrowUp');
+  assert.ok(await page.evaluate(() => game.state.deeds.includes('code')));
+  await page.keyboard.press('p');
+  for (const n of '45453') await page.keyboard.press(n as '1');
+  await page.waitForFunction(() => game.state.songs.includes('wick') && game.state.wisp.left > 0, { timeout: 3000 });
+  await page.keyboard.press('Escape');
+  await tab(page, 'Journal');
+  await page.click('.pages [aria-label="Songs"]');
+  await reads(page, '.page', /Wick and Wisp/);
+  assert.deepEqual(errors, []);
+  return 'hens, coins, a code and a song';
 };
 
 /** A guardian: the shield on the space bar stops the heavy blow. */
 const guardian: Part = async (browser, url) => {
   const save = traveller(1, 34);
-  save.auto = { ...save.auto, spin: false, bomb: false };
+  for (const id of Object.keys(save.auto) as (keyof typeof save.auto)[]) save.auto[id] = false;
   const { page, errors } = await open(browser, url, save);
   await page.evaluate(() => {
     game.setTask({ kind: 'dungeon', region: 1 });
@@ -137,43 +193,69 @@ const guardian: Part = async (browser, url) => {
   });
   await page.waitForFunction(() => game.state.bosses[1] === 1, { timeout: 5000 });
   await page.waitForFunction(() => /Noon Bell/.test(document.querySelector('.log')?.textContent ?? ''));
-  await page.waitForFunction(() => /Kettle Hills/.test(document.querySelector('.panel-body')?.textContent ?? ''));
+  await page.waitForFunction(() => /Kettle Hills/.test(document.querySelector('.land')?.textContent ?? ''));
+  await reads(page, '.sheet', /Whistling Shelf/);
   assert.deepEqual(errors, []);
   return 'blocked, staggered, beaten';
 };
 
-/** Gear, fittings, forging, improvements and a festival, all through the page. */
+/** Gear, enchanting, forging, farming, brewing, building and a festival, all through the page. */
 const errands: Part = async (browser, url) => {
-  const { page, errors } = await open(browser, url, traveller(1, 34));
-  await tab(page, 'Hero');
+  const save = traveller(1, 40);
+  save.gold = 1e6;
+  for (const id of Object.keys(save.bank)) save.bank[id] = 500;
+  const { page, errors } = await open(browser, url, save);
+  await tab(page, 'Inventory');
   const bag = await page.evaluate(() => game.state.bag.length);
   await press(page, '.panel-body', 'Wear the best');
-  await press(page, '.panel-body', 'Melt the rest');
+  await press(page, '.panel-body', 'Salvage the rest');
   assert.ok((await page.evaluate(() => game.state.bag.length)) < bag);
-  await press(page, '.strip', 'Fittings');
-  const edge = await page.evaluate(() => game.state.fittings.edge);
-  await page.click('.row .buy');
-  assert.equal(await page.evaluate(() => game.state.fittings.edge), edge + 1);
-  await tab(page, 'Work');
+  await page.click('.doll .at-body');
+  await page.click('.medals .tile:not(.locked):not(.on)');
+  assert.equal(await page.evaluate(() => game.state.counts.enchanted), 1);
+  await reads(page, '.detail', /Warding|Vitality|Thorns/);
+
+  await tab(page, 'Skills');
   await page.click('.skill[aria-label="Smithing"]');
-  await page.click('.forge .slot:nth-child(4)');
+  await page.click('.metals .tile:nth-child(1)');
+  await page.click('.tile[aria-label="Shield"]');
+  await press(page, '.offer', 'Forge');
   await reads(page, '.place', /Forging: Copper Shield/);
   await page.waitForFunction((n) => game.state.counts.crafted > n, { timeout: 12000 }, 41);
+  await press(page, '.row', 'Make');
+  assert.ok(await page.evaluate(() => game.state.tools.axe > 2));
+
+  await page.click('.skill[aria-label="Farming"]');
+  const crops = await page.evaluate(() => game.state.counts.harvested);
+  await press(page, '.panel-body', 'Pick what is ripe');
+  assert.ok((await page.evaluate(() => game.state.counts.harvested)) > crops);
+  await page.click('.tile[aria-label="Clover"]');
+  await page.click('.bed:nth-child(2)');
+  assert.equal(await page.evaluate(() => game.state.patches[1]?.crop), 0);
+
+  await page.click('.skill[aria-label="Alchemy"]');
+  await page.$$eval('.tile[aria-label="Barley Brew"]', (tiles) => (tiles.at(-1) as HTMLElement).click());
+  await page.waitForFunction(() => game.state.flasks.some((f) => f.tier === 1), { timeout: 3000 });
+
   await tab(page, 'Village');
-  await press(page, '.strip', 'Festival');
-  await press(page, '.panel-body', 'Hold the festival');
-  await press(page, '.panel-body', 'Sure');
+  const hens = await page.evaluate(() => game.state.buildings.henhouse ?? 0);
+  await page.click('.house-tile[aria-label="Henhouse"]');
+  await press(page, '.order', 'Improve');
+  assert.equal(await page.evaluate(() => game.state.buildings.henhouse), hens + 1);
+  await press(page, '.panel-body', 'Lantern Festival');
+  await press(page, '.order', 'Hold it');
   assert.equal(await page.evaluate(() => game.state.counts.festivals), 1);
-  await press(page, '.row', '1$');
-  assert.deepEqual(await page.evaluate(() => game.state.perks), ['friends']);
+  await press(page, '.row', '2$');
+  assert.deepEqual(await page.evaluate(() => game.state.wishes), ['friends']);
   assert.deepEqual(errors, []);
-  return 'dressed, whetted, forged, celebrated';
+  return 'dressed, enchanted, forged, harvested, drunk, built, celebrated';
 };
 
 /** Every page of every panel fits its window, from phone to large screen. */
 const panels: Part = async (browser, url) => {
   const { page, errors } = await open(browser, url, traveller(3, 62));
   let seen = 0;
+  const tooWide: string[] = [];
   // Music on, so that a mistake in it would show up as an error.
   await tab(page, 'Settings');
   await page.$$eval('input[type=range]', (sliders) => {
@@ -189,40 +271,48 @@ const panels: Part = async (browser, url) => {
     [1920, 1080],
   ] as const) {
     await page.setViewport({ width, height });
-    for (const name of ['World', 'Hero', 'Work', 'Village', 'Book', 'Settings']) {
+    for (const name of ['Map', 'Inventory', 'Skills', 'Village', 'Journal', 'Settings']) {
       await tab(page, name);
-      const pages = await page.$$eval('.panel-body > .strip:first-child button', (b) => b.length);
+      const inside = name === 'Skills' ? '.skills button' : '.panel-body > .strip:first-child button';
+      const pages = await page.$$eval(inside, (b) => b.length);
       for (let i = 0; i < Math.max(1, pages); i++) {
-        if (pages) await page.click(`.panel-body > .strip:first-child button:nth-child(${i + 1})`);
+        if (pages) await page.click(`${inside}:nth-child(${i + 1})`);
         const wide = await page.evaluate(() => {
           const body = document.querySelector('.panel-body') as HTMLElement;
           return Math.max(body.scrollWidth - body.clientWidth, document.documentElement.scrollWidth - innerWidth);
         });
-        assert.ok(wide <= 0, `${name} ${i} is ${wide}px too wide at ${width}`);
+        if (wide > 0) tooWide.push(`${name} ${i} by ${wide}px at ${width}`);
         seen++;
       }
     }
   }
+  assert.deepEqual(tooWide, []);
   assert.deepEqual(errors, []);
   return `${seen} pages`;
 };
 
-/** Saving, coming back later, carrying the save elsewhere, and two windows at once. */
+/** Coming back later finds everything as it was; saves travel; two windows do not fight. */
 const saves: Part = async (browser, url) => {
   const save = traveller(1, 34);
-  save.saved = Date.now() - 2 * 3600 * 1000;
   save.task = save.last = { kind: 'field', field: 2 };
   save.act = { ...save.act, phase: 'walk', left: 1, foe: null, step: 0 };
+  // What the first edition used to do with time that passed while it was closed.
+  Object.assign(save, { saved: Date.now() - 2 * 3600 * 1000 });
   const { page, errors } = await open(browser, url, save);
-  await reads(page, '.report', /While you were away[\s\S]*2h 0m[\s\S]*Foes seen off/);
-  await press(page, '.report', 'Good to be back');
+  const gone = await page.evaluate(() => ({ time: game.state.time, kills: game.state.counts.kills }));
+  assert.ok(gone.time - save.time < 30, `${gone.time - save.time}s passed by themselves`);
+  assert.ok(gone.kills - save.counts.kills < 10);
+  await page.reload();
+  await sleep(2500);
+  await page.waitForSelector('.stage');
+  assert.ok((await page.evaluate(() => game.state.time)) - gone.time < 20, 'closing the game stops the clock');
   await page.evaluate(() => {
     game.state.gold = 123456;
   });
   await tab(page, 'Settings');
   await press(page, '.panel-body', 'Copy my save');
   const line = await page.$eval('textarea', (t) => t.value);
-  assert.match(line, /^dawdlemere1:/);
+  assert.match(line, /^dawdlemere2:/);
   await page.reload();
   await page.waitForSelector('.stage');
   assert.ok((await page.evaluate(() => game.state.gold)) >= 123456, 'a reload keeps the game');
@@ -254,7 +344,26 @@ const saves: Part = async (browser, url) => {
   await second.waitForSelector('.stage');
   await page.waitForSelector('.elsewhere', { timeout: 3000 });
   assert.deepEqual(errors, []);
-  return 'away, reload, start over, import, two windows';
+  return 'closed, reload, start over, import, two windows';
+};
+
+/** Somebody who played the first edition starts anew, keeps their friends, and loses nothing. */
+const veteran: Part = async (browser, url) => {
+  const { page } = await open(browser, url);
+  await page.evaluate(() => {
+    dispatchEvent(new Event('dawdlemere-stop'));
+    localStorage.clear();
+    localStorage.setItem('dawdlemere-save', JSON.stringify({ version: 1, xp: {}, gold: 5e9, time: 9000, pets: ['pet-heron'] }));
+  });
+  await page.reload();
+  await page.waitForSelector('.stage');
+  assert.deepEqual(await page.evaluate(() => [game.state.gold < 100, game.state.pets, game.derived.totalLevel < 20]), [
+    true,
+    ['pet-heron'],
+    true,
+  ]);
+  assert.match(await page.evaluate(() => localStorage.getItem('dawdlemere-save') ?? ''), /5000000000/);
+  return 'old save untouched, heron present';
 };
 
 /** After one visit, the game opens with its server gone. */
@@ -299,7 +408,7 @@ const single: Part = async (browser) => {
   return `${(html.length / 1024).toFixed(0)} kB, ${colours} colours`;
 };
 
-const PARTS: Record<string, Part> = { beginning, picture, guardian, errands, panels, saves, offline, single };
+const PARTS: Record<string, Part> = { beginning, picture, oddities, guardian, errands, panels, saves, veteran, offline, single };
 
 const chosen = process.argv.slice(2);
 const queue = (chosen.length ? chosen : Object.keys(PARTS)).map((name) => {

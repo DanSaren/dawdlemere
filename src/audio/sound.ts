@@ -95,10 +95,19 @@ export class Sound {
     this.tune([[0, 7, 0.05, 0.35]], 'square');
   }
 
+  /** A note of the reed pipe, from 1 to 5. */
+  note(n: number): void {
+    const pitch = [0, 3, 5, 8, 10, 15][n] as number;
+    this.tune([[0, pitch, 0.55, 0.9]], 'sine');
+    this.tune([[0, pitch + 12, 0.3, 0.15]], 'triangle');
+  }
+
   hear(e: GameEvent, focused: boolean): void {
     if (!this.settings.effects) return;
     const grand =
-      ['level', 'treasure', 'region', 'key', 'pet', 'heartpiece', 'curio', 'down', 'ranout'].includes(e.type) ||
+      ['treasure', 'region', 'key', 'pet', 'heartpiece', 'curio', 'down', 'ranout', 'map', 'deed', 'dug'].includes(e.type) ||
+      (e.type === 'level' && e.level % 5 === 0) ||
+      (e.type === 'met' && e.elite) ||
       (e.type === 'item' && e.item.rarity >= 3 && !e.melted) ||
       (e.type === 'wisp' && e.shown);
     if (!focused && !(grand && this.settings.background)) return;
@@ -191,7 +200,66 @@ export class Sound {
             [0.2, 23, 0.4, 0.5],
           ]);
         break;
-      case 'secret':
+      case 'met':
+        if (e.elite)
+          this.tune(
+            [
+              [0, -9, 0.3, 0.9],
+              [0.28, -9, 0.12, 0.8],
+              [0.4, -4, 0.6, 1],
+              [0.4, 3, 0.6, 0.6],
+            ],
+            'sawtooth',
+            0.5,
+          );
+        break;
+      case 'harvest':
+        if (e.byHand)
+          this.tune([
+            [0, 0, 0.07, 0.5],
+            [0.06, 7, 0.07, 0.5],
+            [0.12, e.giant ? 19 : 12, 0.2, 0.5],
+          ]);
+        break;
+      case 'built':
+      case 'tool':
+        this.thud(700, 0.08, 0.9);
+        this.tune([
+          [0.12, 0, 0.1, 0.6],
+          [0.22, 4, 0.1, 0.6],
+          [0.32, 7, 0.4, 0.7],
+        ]);
+        break;
+      case 'enchanted':
+      case 'drunk':
+        this.tune(
+          [
+            [0, 12, 0.3, 0.4],
+            [0.08, 15, 0.3, 0.4],
+            [0.16, 19, 0.3, 0.4],
+            [0.24, 24, 0.6, 0.4],
+          ],
+          'sine',
+        );
+        break;
+      case 'trinket':
+        if (e.first)
+          this.tune([
+            [0, 15, 0.08, 0.4],
+            [0.08, 20, 0.2, 0.4],
+          ]);
+        break;
+      case 'song':
+        if (!e.learnt)
+          this.tune(
+            Array.from({ length: 6 }, (_, i) => [0.3 + i * 0.09, [0, 3, 7, 12, 15, 19][i] as number, 0.6, 0.35] as Note),
+            'sine',
+          );
+        break;
+      case 'dug':
+      case 'deed':
+      case 'map':
+      case 'spot':
         // A falling and rising run: something has given way.
         [14, 13, 10, 4, 3, 11, 15, 19].forEach((p, i) => this.tune([[i * 0.13, p, 0.2, 0.5]], 'triangle'));
         break;

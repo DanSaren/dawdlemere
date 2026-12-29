@@ -44,6 +44,9 @@
 .row.here {
   border-image-source: url("../assets/frames/button-off.png");
 }
+.row .plate {
+  align-self: center;
+}
 .row b .icon {
   vertical-align: -2px;
 }
@@ -116,72 +119,398 @@ button .cost {
   color: var(--bad);
 }
 
-/* ---- World */
+/* ---- Paper: whatever is being looked at */
 
-.regions {
-  display: flex;
-  gap: 2px;
-}
-.regions button {
-  flex: 1;
-  height: 46px;
-}
-.dungeon {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  padding: 2px;
+.paper {
+  position: relative;
+  padding: 4px 6px 6px;
   border: 8px solid transparent;
-  border-image: url("../assets/frames/inset.png") 8 fill;
+  border-image: url("../assets/frames/paper.png") 8 fill;
+  color: var(--sepia);
 }
-.portrait {
-  display: flex;
-  flex: none;
-  align-items: flex-end;
-  justify-content: center;
-  width: 132px;
-  height: 118px;
-  overflow: hidden;
+.paper > * + * {
+  margin-top: 6px;
 }
-.dungeon .title {
-  font:
-    28px / 1 Title,
-    Georgia,
-    serif;
-  color: var(--gold);
+.paper h2,
+.paper .title {
+  color: #7a2236;
 }
-.check {
+.paper .title {
+  font-size: 24px;
+}
+.paper small,
+.paper .faint,
+.paper .note {
+  color: #7a5a4a;
+}
+.paper .quote,
+.paper .line-quote {
+  color: #8a5a34;
+}
+.paper .good,
+.paper .line-stat {
+  color: #2c6a3a;
+}
+.paper .bad,
+.paper .cost.short {
+  color: #b02c34;
+}
+.paper .cost {
+  margin-left: 0;
+  color: var(--sepia);
+}
+.paper .line-enchant {
+  color: #6a3a94;
+}
+.paper .line-perk {
+  color: #a4510f;
+}
+.paper .r0 {
+  color: #55413c;
+}
+.paper .r1 {
+  color: #2c6a3a;
+}
+.paper .r2 {
+  color: #2357a4;
+}
+.paper .r3 {
+  color: #6a3a94;
+}
+.paper .r4 {
+  color: #a4510f;
+}
+.paper .bar span {
+  color: var(--text);
+}
+.paper .stat {
+  color: #7a5a4a;
+}
+.paper .stat > :last-child {
+  color: var(--sepia);
+}
+.paper button:not(.gold, .tile, .slot, .medal) {
+  color: var(--text);
+}
+.paper .danger {
+  color: #2c6a3a;
+}
+.paper .danger.d1 {
+  color: #95601f;
+}
+.paper .danger.d2 {
+  color: #b4501a;
+}
+.paper .danger.d3 {
+  color: #b02c34;
+}
+.paper .l0,
+.paper .l1 {
+  color: #a4510f;
+}
+.paper .l2 {
+  color: #2c6a3a;
+}
+.paper .l3 {
+  color: #7a6a66;
+}
+.l0 {
+  color: var(--l0);
+}
+.l1 {
+  color: var(--l1);
+}
+.l2 {
+  color: var(--l2);
+}
+.l3 {
+  color: var(--l3);
+}
+
+.facts {
+  display: grid;
+  gap: 4px;
+}
+.fact {
   display: flex;
   gap: 8px;
   align-items: center;
-  cursor: pointer;
+  line-height: 1;
 }
-.check small {
-  color: var(--faint);
+.fact .icon {
+  width: 16px;
 }
-input[type="checkbox"] {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  margin: 0;
-  accent-color: var(--gold);
+.inline {
+  display: inline;
+}
+.price {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+.buttons.even > * {
+  flex: 1 1 auto;
+}
+.buttons.column {
+  flex-direction: column;
+  flex-wrap: nowrap;
 }
 
-/* ---- Hero */
+/* A picture of a place with its name on it. */
+.postcard {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  height: 100px;
+  overflow: hidden;
+  background-position: 50% 42%;
+  background-size: 480px 320px;
+  outline: 2px solid var(--ink);
+  image-rendering: pixelated;
+}
+.postcard:has(.one) {
+  height: 136px;
+}
+.paper .postcard h2 {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  color: var(--gold);
+  text-shadow:
+    2px 0 var(--ink),
+    -2px 0 var(--ink),
+    0 2px var(--ink),
+    0 -2px var(--ink),
+    2px 2px var(--ink),
+    -2px 2px var(--ink),
+    2px -2px var(--ink),
+    -2px -2px var(--ink);
+}
+.standing {
+  display: flex;
+  gap: 26px;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  padding-bottom: 8px;
+}
+.standing .icon:nth-child(2) {
+  margin-bottom: 14px;
+}
+.standing.one {
+  padding-bottom: 0;
+}
+
+/* ---- Tiles: a picture to press */
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 48px);
+  gap: 4px;
+}
+.tiles.five {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.tiles.seven {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.tiles.eight {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.tiles.nine {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.tiles.ten {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.tiles[class*=" "] > .slot {
+  width: 100%;
+}
+.tile .count,
+.slot .count {
+  right: -4px;
+  bottom: -7px;
+  color: var(--text);
+  font-size: 18px;
+}
+.tile.on {
+  outline: 3px solid var(--gold);
+  outline-offset: -3px;
+}
+.tile.looked {
+  border-image-source: url("../assets/frames/card.png");
+}
+.tile.locked .icon,
+.slot.locked .icon {
+  filter: grayscale(1) brightness(0.5);
+}
+.needs {
+  position: absolute;
+  top: -6px;
+  right: -3px;
+  color: var(--faint);
+  font-size: 18px;
+}
+.lesson {
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  width: 8px;
+  height: 8px;
+  background: currentcolor;
+  outline: 2px solid var(--ink);
+}
+.locked .lesson {
+  display: none;
+}
+
+/* ---- Map */
+
+.land {
+  position: relative;
+  width: 100%;
+  max-width: 368px;
+  margin: 6px auto 14px;
+  overflow: hidden;
+  background-size: 100% 100%;
+  outline: 2px solid var(--ink);
+  box-shadow: 0 0 0 6px #5c3a2c;
+  image-rendering: pixelated;
+}
+button.mark {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  transform: translate(-50%, -50%);
+}
+.mark:active {
+  transform: translate(-50%, -48%);
+}
+.mark > .part > .icon,
+.mark > .icon {
+  grid-area: 1 / 1;
+}
+.mark.field > .part > .icon:nth-child(2) {
+  margin-top: -6px;
+}
+.mark.hall > .part > .icon:nth-child(2) {
+  align-self: start;
+  justify-self: end;
+  margin: -8px -8px 0 0;
+}
+.mark > .icon {
+  align-self: start;
+  justify-self: end;
+  margin: -10px -10px 0 0;
+}
+.mark:hover {
+  z-index: 4;
+  filter: brightness(1.2);
+}
+.mark .shut {
+  filter: grayscale(0.7) brightness(0.62);
+}
+/* The rim of a field tells how it would go: green, yellow, orange, red. */
+.mark.field > .part > .icon:first-child {
+  border-radius: 50%;
+}
+.mark[data-danger="0"] > .part > .icon:first-child {
+  box-shadow: 0 0 0 3px #7fb850;
+}
+.mark[data-danger="1"] > .part > .icon:first-child {
+  box-shadow: 0 0 0 3px #f3cd4c;
+}
+.mark[data-danger="2"] > .part > .icon:first-child {
+  box-shadow: 0 0 0 3px #e8842f;
+}
+.mark[data-danger="3"] > .part > .icon:first-child {
+  box-shadow: 0 0 0 3px #d2383c;
+}
+.mark.on::after {
+  position: absolute;
+  inset: -8px;
+  border: 3px solid #fffdf0;
+  box-shadow: 0 0 0 2px var(--ink);
+  content: "";
+}
+.mark.wanted::before {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  border: 8px solid transparent;
+  border-top: 10px solid var(--gold);
+  border-bottom: 0;
+  filter: drop-shadow(0 2px var(--ink)) drop-shadow(0 -1px var(--ink));
+  transform: translateX(-50%);
+  animation: nudge 1.2s infinite steps(2, jump-none) alternate;
+  content: "";
+}
+@keyframes nudge {
+  to {
+    translate: 0 -6px;
+  }
+}
+.you {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  transform: translate(-112%, -78%);
+  transition:
+    left 0.6s steps(12),
+    top 0.6s steps(12);
+}
+.land-name {
+  position: absolute;
+  z-index: 1;
+  font:
+    20px / 1 Title,
+    Georgia,
+    serif;
+  color: var(--text);
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, 0);
+}
+.cloud {
+  position: absolute;
+  z-index: 1;
+  opacity: 0.94;
+  transform: translate(-50%, -50%);
+}
+.wanted.paper {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.wanted.paper > * {
+  margin: 0;
+}
+
+/* ---- Inventory */
 
 .gear {
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
 }
 .doll {
   display: grid;
   flex: none;
-  grid-template-areas:
-    ". hood amulet"
-    "weapon tunic shield"
-    ". boots ring";
+  grid-template:
+    "head hero weapon" 50px
+    "cloak hero shield" 50px
+    "body hero amulet" 50px
+    "hands feet ring" 50px / 48px 104px 48px;
   gap: 4px;
   align-content: center;
+  align-items: center;
+  justify-items: center;
 }
 .at-weapon {
   grid-area: weapon;
@@ -189,14 +518,20 @@ input[type="checkbox"] {
 .at-shield {
   grid-area: shield;
 }
-.at-hood {
-  grid-area: hood;
+.at-head {
+  grid-area: head;
 }
-.at-tunic {
-  grid-area: tunic;
+.at-body {
+  grid-area: body;
 }
-.at-boots {
-  grid-area: boots;
+.at-hands {
+  grid-area: hands;
+}
+.at-feet {
+  grid-area: feet;
+}
+.at-cloak {
+  grid-area: cloak;
 }
 .at-ring {
   grid-area: ring;
@@ -204,12 +539,21 @@ input[type="checkbox"] {
 .at-amulet {
   grid-area: amulet;
 }
+.portrait-hero {
+  grid-area: hero;
+  width: 136px;
+  height: 136px;
+  margin: 0 -16px;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
 .stats {
-  flex: 1;
+  flex: 1 1 150px;
 }
 .stat {
   display: flex;
-  gap: 8px;
+  gap: 6px;
+  align-items: center;
   justify-content: space-between;
   padding: 1px 0;
   color: var(--faint);
@@ -229,6 +573,9 @@ input[type="checkbox"] {
 .stats.single .stat {
   border-bottom: 2px solid rgb(28 23 38 / 45%);
 }
+.gear .stat span:nth-child(2) {
+  flex: 1;
+}
 .bag {
   display: grid;
   grid-template-columns: repeat(auto-fill, 48px);
@@ -240,59 +587,53 @@ input[type="checkbox"] {
 }
 .detail {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: flex-start;
 }
-.detail .grow {
+.detail > * {
+  margin: 0;
+}
+.lines {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
-.detail .buttons {
-  flex-direction: column;
+.lines > b {
+  font-size: 24px;
 }
-.pips {
+.weaving {
   display: flex;
-  gap: 3px;
-  margin-top: 4px;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+  padding-top: 6px;
+  border-top: 2px solid #c8ad84;
 }
-.pips > i {
-  flex: 1;
-  height: 8px;
-  background: var(--ink);
+.medals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
-.pips > i > i {
-  display: block;
-  height: 100%;
-  background: var(--metal);
+.shelf > small {
+  margin-bottom: 2px;
 }
-.m1 {
-  --metal: #e8a450;
-}
-.m2 {
-  --metal: #b3c0cc;
-}
-.m3 {
-  --metal: #62aee0;
-}
-.m4 {
-  --metal: #5ab8a0;
-}
-.m5 {
-  --metal: #f3cd4c;
+.shelf {
+  margin-top: 6px;
 }
 
-/* ---- Work */
+/* ---- Skills */
 
 .skills {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
 }
-.skills .skill {
+.skills button.skill {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 4px 6px;
+  gap: 2px 4px;
   align-items: center;
   justify-items: center;
   padding: 0;
@@ -302,44 +643,197 @@ input[type="checkbox"] {
   border-image-source: url("../assets/frames/card.png");
 }
 .skill.on {
+  border-image-source: url("../assets/frames/card.png");
   outline: 2px solid var(--gold);
   outline-offset: -2px;
 }
 .skill .level {
   font-size: 28px;
 }
+.skill small {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--quiet);
+  font-size: 17px;
+  line-height: 1;
+}
 .skill .bar {
   grid-column: 1 / -1;
   width: 100%;
 }
-.forge {
-  display: grid;
-  grid-template-columns: repeat(9, minmax(0, 1fr));
-  gap: 2px;
+.skill-head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
 }
-.forge .slot {
+.skill-head > * {
+  margin: 0;
+}
+.skill-head .bar {
+  margin: 4px 0;
+}
+.offer {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.offer > * {
+  margin: 0;
+}
+.offer .grow > * + * {
+  margin-top: 3px;
+}
+.offer .title {
+  display: block;
+}
+.odds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  font-size: 18px;
+}
+.metals {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 1px;
+}
+.metals .slot {
   width: 100%;
+  height: 40px;
+  overflow: hidden;
+}
+.stances {
+  display: flex;
+  gap: 4px;
+}
+.stances button {
+  flex: 1;
+  flex-direction: column;
+}
+.talent {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.talent.closed {
+  opacity: 0.6;
+}
+.talent .chip {
+  flex: none;
+  width: 36px;
+  background: var(--gold);
+  outline: 2px solid var(--ink);
+  color: var(--ink);
+  text-align: center;
+}
+.talent.closed .chip {
+  background: var(--faint);
+}
+.beds {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+button.bed {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 84px;
+  padding: 0 0 2px;
+  border-image-source: url("../assets/frames/button-off.png");
+}
+.bed > .part {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+}
+.bed .bar {
+  width: 100%;
+}
+.bed.ripe {
+  outline: 3px solid var(--good);
+  outline-offset: -3px;
+}
+.bed.locked {
+  opacity: 0.5;
 }
 
 /* ---- Village */
 
-.improve {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 8px;
-  align-items: center;
+.houses {
+  overflow: clip;
+  padding-top: 5px;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+.house-tile {
   width: 100%;
-  margin-top: 2px;
-  padding: 0 2px;
+  height: 92px;
+}
+.house-tile > .icon {
+  position: absolute;
+  bottom: -4px;
+  left: -4px;
+}
+.house-tile .count {
+  right: 0;
+  bottom: -4px;
+  font-size: 24px;
+}
+.faded {
+  opacity: 0.35;
+}
+.party {
+  position: relative;
+}
+.house,
+.order,
+.supply {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.supply {
+  padding: 4px 0;
+  border-block: 2px solid #c8ad84;
+}
+.paper .check {
+  color: var(--sepia);
+}
+
+/* ---- Journal */
+
+.pages {
+  flex-wrap: wrap;
+}
+.pages button {
+  min-width: 0;
+  padding: 0 0 2px;
+}
+.pages button:has(> .icon) {
+  flex-direction: column;
+  gap: 1px;
   font-size: 18px;
 }
-.improve > :first-child {
-  flex: 1 0 auto;
-  text-align: left;
+[data-panel="journal"] .pages button {
+  flex: 1 1 22%;
 }
-
-/* ---- Book */
-
+.treasure {
+  position: relative;
+  max-width: 100%;
+  margin-inline: auto;
+  filter: sepia(0.75) contrast(0.9);
+  outline: 2px solid #7a5a4a;
+  image-rendering: pixelated;
+}
+.treasure .icon {
+  position: absolute;
+  filter: saturate(3);
+  transform: translate(-50%, -50%);
+}
 .entries {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
@@ -361,6 +855,23 @@ input[type="checkbox"] {
 .stars .icon {
   margin: 0 -2px;
   transform: scale(0.75);
+}
+
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+}
+.check small {
+  color: var(--faint);
+}
+input[type="checkbox"] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--gold);
 }
 
 /* ---- Settings */

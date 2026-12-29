@@ -66,6 +66,9 @@ export const frames: Record<string, Surface> = {
   button: frame(wood[2], wood[3], wood[1], INK),
   'button-hot': frame(mix(wood[2], wood[3], 0.45), wood[4], wood[1], INK),
   'button-off': frame(mix(wood[1], wood[0], 0.4), mix(wood[1], wood[2], 0.2), wood[0], deep),
+  // Paper, for what is told rather than pressed.
+  paper: frame(mix(R.cream[3], R.cream[2], 0.42), R.cream[3], mix(R.cream[2], R.cream[1], 0.3), mix(R.cream[1], INK, 0.55)),
+  ribbon: frame(R.red[1], R.red[2], R.red[0], INK),
   gold: frame(R.gold[2], R.gold[4], R.gold[1], INK),
   'gold-hot': frame(R.gold[3], WHITE, R.gold[1], INK),
 };

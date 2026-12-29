@@ -1,14 +1,18 @@
 import type { AbilityId } from '../game/content/abilities.ts';
-import { ABILITIES } from '../game/content/abilities.ts';
+import { TOOL_IDS, TOOLS, type ToolId } from '../game/content/materials.ts';
+import { RUMOURS, type Spot, spotIn } from '../game/content/secrets.ts';
+import { BUILDINGS, type Building } from '../game/content/village.ts';
 import { FIELDS, type Field, REGIONS, type Region } from '../game/content/world.ts';
 import type { GameEvent } from '../game/events.ts';
 import type { Game } from '../game/game.ts';
 import { jab } from '../game/systems/combat.ts';
-import { catchWisp, cut, openSecret } from '../game/systems/finds.ts';
+import { type Gesture, gesture } from '../game/systems/deeds.ts';
+import { harvest } from '../game/systems/farm.ts';
+import { catchWisp, cut, dig, openSpot } from '../game/systems/finds.ts';
 import { Ambience } from './ambience.ts';
 import type { Atlas, SpriteName } from './atlas.ts';
 import { Effects } from './effects.ts';
-import { abilitySprite, drawHeld, Figure, heroColours, heroKey, itemSprite, sprite, type Way } from './look.ts';
+import { abilitySprite, drawHeld, Figure, heroColours, heroKey, itemSprite, sprite, toolSprite, type Way } from './look.ts';
 import { ROOM_H, ROOM_W, ROOMS, type Room, roomFor, roomPicture } from './rooms.ts';
 import { type Drawable, VillageView } from './village.ts';
 
@@ -30,9 +34,24 @@ interface Growth {
   away: number;
 }
 
-const TOOLS: Partial<Record<string, SpriteName>> = { wood: 'skill-wood', mine: 'skill-mine', smelt: 'hammer-2', forge: 'hammer-2' };
-const JOB_SPOT = { wood: 'wood', mine: 'mine', fish: 'fish', smelt: 'smith', cook: 'cook' } as const;
-const CHIPS: Partial<Record<string, string>> = { wood: '#d6b07a', mine: '#dfe4e2', smelt: '#f3cd4c', forge: '#f3cd4c' };
+const toolOf = (job: string): ToolId | undefined =>
+  TOOL_IDS.find((t) => (TOOLS[t].jobs as readonly string[]).includes(job === 'forge' ? 'smelt' : job));
+const JOB_SPOT = {
+  wood: 'wood',
+  mine: 'mine',
+  fish: 'fish',
+  rune: 'rune',
+  tend: 'farm',
+  smelt: 'smith',
+  cook: 'cook',
+  brew: 'brew',
+} as const;
+/** Things nobody swings at anything: a rod is held still, a stone is only listened to. */
+const STILL = new Set(['fish', 'cook', 'brew', 'rune']);
+/** Where the hen stands, and where the mere begins, in the picture of the village. */
+const HEN = [88, 55] as const;
+const SHORE = 143;
+const CHIPS: Partial<Record<string, string>> = { wood: '#d6b07a', mine: '#dfe4e2', tend: '#7fb850', smelt: '#f3cd4c', forge: '#f3cd4c' };
 const BLADES: Partial<Record<string, string>> = { forest: '#9ba850', hills: '#e8a450', marsh: '#5ab8a0', snow: '#cdeaf0' };
 const BOSS_SPOT = [126, 92] as const;
 const CHEST_SPOT = [120, 86] as const;
@@ -49,6 +68,8 @@ export class Scene {
   calm = false;
   /** Called with a line for the player when something in the picture is looked at. */
   say: (text: string) => void = () => {};
+  /** Called when a building in the village is clicked. */
+  visit: (building: string) => void = () => {};
 
   private readonly pen: CanvasRenderingContext2D;
   private readonly atlas: Atlas;
@@ -93,6 +114,8 @@ export class Scene {
   private bench = 0;
   private strokes = 0;
   private wispAt = { x: 0, y: 0, from: 1 };
+  private rumour = Math.floor(Math.random() * RUMOURS.length);
+  private hens: { x: number; y: number; t: number }[] = [];
 
   constructor(canvas: HTMLCanvasElement, atlas: Atlas, game: Game) {
     canvas.width = ROOM_W;
@@ -104,7 +127,7 @@ export class Scene {
     this.effects = new Effects(atlas);
     this.village = new VillageView(atlas);
     this.figure = new Figure(atlas);
-    game.on((e) => game.watched && this.hear(e));
+    game.on((e) => this.hear(e));
   }
 
   // ---- What the game reports
@@ -136,6 +159,7 @@ export class Scene {
         const { x } = foe;
         effects.after(e.by === 'bomb' || e.by === 'bow' ? THROWN : 0, () => {
           foe.flash = 0.09;
+          if (e.by === 'storm') this.lightning(x, chest);
           effects.number(e.amount, x, chest - 14, e.lucky ? 'gold' : e.by === 'click' ? 'green' : 'white');
           if (e.by === 'blow' || e.by === 'click') effects.spark(x + (Math.random() - 0.5) * 10, chest + (Math.random() - 0.5) * 8);
         });
@@ -165,8 +189,8 @@ export class Scene {
             if (e.boss)
               for (let i = 0; i < 6; i++)
                 effects.after(i * 0.12, () => effects.puff(foe.x + (Math.random() - 0.5) * 46, foe.y - Math.random() * 40));
-            for (let i = 0; i < (e.boss ? 7 : 2); i++) effects.after(i * 0.06, () => effects.pop('pip', foe.x, foe.y - 6));
-            foe.away = e.boss ? 1e9 : 4 + Math.random() * 3;
+            for (let i = 0; i < (e.boss ? 7 : e.elite ? 5 : 2); i++) effects.after(i * 0.06, () => effects.pop('pip', foe.x, foe.y - 6));
+            foe.away = e.boss ? 1e9 : e.elite ? 7 : 4 + Math.random() * 3;
           });
           this.lag = 0;
         }
@@ -198,8 +222,27 @@ export class Scene {
       case 'heartpiece':
         this.lift('piece');
         break;
-      case 'secret':
+      case 'spot':
         if (e.gives === 'bottle') this.lift('bottle');
+        break;
+      case 'trinket':
+        effects.pop(sprite(`trinket-${e.id}`), hero.x, hero.y - 20);
+        break;
+      case 'map':
+        this.lift('map');
+        break;
+      case 'song':
+        if (e.learnt) this.lift('pipe');
+        else for (let i = 0; i < 3; i++) effects.after(i * 0.2, () => effects.ring(hero.x, hero.y - 10, 60, '#e4b8e8', 0.9));
+        break;
+      case 'met':
+        if (e.elite) this.announce();
+        break;
+      case 'shrugged':
+        effects.ring(hero.x, hero.y - 9, 34, '#f3cd4c', 0.9);
+        break;
+      case 'harvest':
+        if (this.name === 'farm') effects.pop(sprite(`crop-${e.tier + 1}`), hero.x, hero.y - 16, e.count);
         break;
     }
   }
@@ -209,6 +252,34 @@ export class Scene {
     this.hero.held = name;
     this.hero.pose = 1.7;
     this.effects.ring(this.hero.x, this.hero.y - 24, 22, '#fdf2a6', 0.9);
+  }
+
+  /** An elite takes the place of the one the hero was walking up to. */
+  private announce(): void {
+    const { foe, effects, game } = this;
+    if (!foe || game.state.task.kind !== 'field') return;
+    this.dressFoe(foe, true);
+    effects.puff(foe.x, foe.y);
+    effects.ring(foe.x, foe.y - 14, 46, '#f3cd4c', 0.8);
+    this.shake = 0.25;
+  }
+  private dressFoe(c: Creature, elite: boolean): void {
+    const { task } = this.game.state;
+    if (task.kind !== 'field') return;
+    const { id } = (FIELDS[task.field] as Field).monster;
+    c.name = sprite(elite ? `elite-${id}` : id);
+  }
+
+  private lightning(x: number, y: number): void {
+    const bends = [0, 1, 2, 3, 4].map((i) => [x + (i === 4 ? 0 : (Math.random() - 0.5) * 16), (y * i) / 4] as const);
+    this.effects.add(0.2, (pen, t) => {
+      pen.strokeStyle = t < 0.5 ? '#fffdf0' : '#fdf2a6';
+      pen.lineWidth = 2;
+      pen.beginPath();
+      for (const [px, py] of bends) pen.lineTo(Math.round(px), Math.round(py));
+      pen.stroke();
+      pen.lineWidth = 1;
+    });
   }
 
   private perform(id: AbilityId): void {
@@ -264,10 +335,30 @@ export class Scene {
       });
     else if (id === 'handbell') for (let i = 0; i < 3; i++) effects.after(i * 0.16, () => effects.ring(x0, y0, 90, '#f3cd4c', 0.7));
     else if (id === 'lamp') effects.ring(x1, y1, 18, '#e8a450', 0.4);
+    else if (id === 'ember')
+      effects.add(0.26, (pen, t) => {
+        for (let i = 0; i < 3; i++)
+          atlas.draw(pen, 'spell-ember', x0 + (x1 - x0) * Math.max(0, t - i * 0.09), y0 + (y1 - y0) * Math.max(0, t - i * 0.09) + 8, {
+            alpha: 1 - i * 0.35,
+            turn: t * 4,
+          });
+      });
+    else if (id === 'mend') {
+      effects.ring(hero.x, hero.y - 9, 22, '#c2dc6e', 0.7);
+      for (let i = 0; i < 4; i++) effects.after(i * 0.08, () => effects.spark(hero.x + (Math.random() - 0.5) * 18, hero.y - 4 - i * 5));
+    } else if (id === 'starfall') {
+      effects.add(0.24, (pen, t) => atlas.draw(pen, 'spell-star', x1 + 70 * (1 - t), y1 - 90 * (1 - t) + 8, { turn: -t * 3 }));
+      effects.after(0.24, () => {
+        effects.ring(x1, y1, 40, '#fdf2a6', 0.5);
+        effects.chips(x1, y1, '#fdf2a6', 10);
+        this.shake = 0.25;
+      });
+    }
   }
 
   private height(c: Creature): number {
-    return c === this.herd[this.target] && this.game.state.act.foe?.boss ? 46 : 18;
+    const { foe } = this.game.state.act;
+    return c !== this.herd[this.target] ? 18 : foe?.boss ? 46 : foe?.elite ? 30 : 18;
   }
 
   // ---- Coming and going
@@ -330,6 +421,13 @@ export class Scene {
     this.chestOpen = Math.max(0, this.chestOpen - dt);
     if (state.wisp.left > 0) this.wispAt.x = this.wispAt.from > 0 ? (16 - state.wisp.left) * 17 - 10 : 250 - (16 - state.wisp.left) * 17;
     if (this.name === 'village') this.village.update(dt, state);
+    if (this.hens.length) {
+      for (const h of this.hens) {
+        h.x += 95 * dt;
+        h.t += dt;
+      }
+      this.hens = this.hens.filter((h) => h.x < ROOM_W + 12);
+    }
     if (heroKey(state) !== this.dressed) {
       this.dressed = heroKey(state);
       this.figure.dress(...heroColours(state));
@@ -345,6 +443,7 @@ export class Scene {
         c.away -= dt;
         if (c.away <= 0) {
           c.away = 0;
+          this.dressFoe(c, false);
           [c.x, c.y] = c.home;
           this.effects.puff(c.x, c.y);
         }
@@ -384,7 +483,7 @@ export class Scene {
             ? (room.monsters[this.spot] as [number, number])
             : ([this.foe?.x ?? 120, this.foe?.y ?? 100] as const);
         const side = boss || hero.x < at[0] ? -1 : 1;
-        goal = [at[0] + side * (boss ? 48 : 21), at[1] + (boss ? 2 : 1)];
+        goal = [at[0] + side * (boss ? 48 : act.foe?.elite ? 29 : 21), at[1] + (boss ? 2 : 1)];
         face = side < 0 ? 'right' : 'left';
       }
     } else {
@@ -424,6 +523,7 @@ export class Scene {
       const c = this.foe as Creature;
       if (c.away > 0) {
         c.away = 0;
+        this.dressFoe(c, false);
         [c.x, c.y] = c.home;
         this.effects.puff(c.x, c.y);
       }
@@ -447,10 +547,12 @@ export class Scene {
     const job = task.kind === 'forge' ? 'forge' : task.kind === 'job' ? task.job : '';
     const before = Math.floor(this.strokes / 0.8);
     this.strokes += dt;
-    if (!TOOLS[job] || Math.floor(this.strokes / 0.8) === before) return;
+    if (job === 'rune' && Math.floor(this.strokes / 1.6) !== Math.floor((this.strokes - dt) / 1.6))
+      this.effects.ring(hero.x, hero.y - 30, 16, '#a8e2c0', 0.9);
+    if (!job || STILL.has(job) || Math.floor(this.strokes / 0.8) === before) return;
     hero.swing = 0.24;
     this.effects.after(0.14, () => this.effects.chips(hero.x, hero.y - 20, CHIPS[job] as string));
-    if (this.strokes > 24 && job !== 'forge') {
+    if (this.strokes > (job === 'tend' ? 5 : 24) && job !== 'forge') {
       this.strokes = 0;
       this.bench++;
     }
@@ -482,6 +584,7 @@ export class Scene {
     const things = this.name === 'village' ? this.village.drawables(pen, room, game.state) : this.cast();
     things.sort((a, b) => a.y - b.y);
     for (const thing of things) thing.draw();
+    for (const h of this.hens) this.atlas.draw(pen, 'hen', h.x, h.y - Math.abs(Math.sin(h.t * 9)) * 4, { flip: true });
     this.air.draw(pen);
     this.effects.draw(pen);
     if (game.state.wisp.left > 0) {
@@ -526,24 +629,24 @@ export class Scene {
     for (const g of this.growths)
       if (g.away <= 0) out.push({ y: g.y, draw: () => atlas.draw(pen, g.kind === 'pot' ? 'pot' : sprite(`tuft-${room.look}`), g.x, g.y) });
 
-    if (task.kind === 'field') {
-      const { secret } = FIELDS[task.field] as Field;
-      const at = room.secrets[0];
-      if (at && !state.secrets.includes(task.field))
-        out.push({ y: at[1], draw: () => atlas.draw(pen, sprite(`secret-${secret.tool}`), at[0], at[1]) });
-    }
+    const spot = this.spotHere();
+    if (spot) out.push({ y: spot.at[1], draw: () => atlas.draw(pen, sprite(`secret-${spot.spot.tool}`), spot.at[0], spot.at[1]) });
+    if (this.name === 'farm') this.beds(out);
     if (this.name === 'workshop') {
       const [anvil] = room.work.smith ?? [];
       if (anvil) out.push({ y: anvil[1] - 12, draw: () => atlas.draw(pen, 'anvil', anvil[0], anvil[1] - 12) });
-      room.work.cook?.forEach(([x, y, way], i) => {
-        out.push({
-          y,
-          draw: () =>
-            atlas.draw(pen, i ? 'cauldron' : 'hearth', x + (way === 'left' ? -18 : 18), y, {
-              squash: i ? 1 : 0.96 + Math.sin(this.time * 9) * 0.05,
-            }),
-        });
-      });
+      for (const [kind, name] of [
+        ['cook', 'hearth'],
+        ['brew', 'cauldron'],
+      ] as const)
+        for (const [x, y, way] of room.work[kind] ?? [])
+          out.push({
+            y,
+            draw: () =>
+              atlas.draw(pen, name, x + (way === 'left' ? -18 : 18), y, {
+                squash: kind === 'brew' ? 1 : 0.96 + Math.sin(this.time * 9) * 0.05,
+              }),
+          });
     }
     if (task.kind === 'dungeon' && this.name.startsWith('hall') && (act.step === 4 || this.chestOpen > 0))
       out.push({
@@ -563,10 +666,10 @@ export class Scene {
         y: c.y,
         draw: () => {
           const x = c.x + lunge * toward + waiting;
-          this.shadow(c.x, c.y, live?.boss ? 28 : 9);
+          this.shadow(c.x, c.y, live?.boss ? 28 : c.name.startsWith('elite') ? 15 : 9);
           atlas.draw(pen, c.name, x, c.y, {
             squash,
-            flip: !live?.boss && toward > 0 !== (c.name === 'thornhog'),
+            flip: !live?.boss && toward > 0 !== c.name.endsWith('thornhog'),
             ...(c.flash > 0 ? { tint: 'white' as const } : {}),
           });
           if (!live) return;
@@ -577,10 +680,10 @@ export class Scene {
                 pen,
                 'spark',
                 x + Math.cos(this.time * 4 + s * 2.1) * 12,
-                c.y - (live.boss ? 56 : 22) + Math.sin(this.time * 4 + s * 2.1) * 3 + 6,
+                c.y - (live.boss ? 56 : live.elite ? 34 : 22) + Math.sin(this.time * 4 + s * 2.1) * 3 + 6,
                 { alpha: 0.9 },
               );
-          if (!live.boss) this.bar(c.x, c.y + 3, live.hp / live.max);
+          if (!live.boss && !live.elite) this.bar(c.x, c.y + 3, live.hp / live.max);
         },
       });
     });
@@ -635,7 +738,7 @@ export class Scene {
     // What is in hand: the weapon in a fight, the tool at work.
     const job = task.kind === 'forge' ? 'forge' : task.kind === 'job' ? task.job : '';
     const working = act.phase === 'work' && !hero.moving;
-    const held = act.phase === 'fight' && gear.weapon ? itemSprite(gear.weapon) : working ? TOOLS[job] : undefined;
+    const held = act.phase === 'fight' && gear.weapon ? itemSprite(gear.weapon) : working ? this.toolInHand(job) : undefined;
     const swung = hero.swing > 0 ? 1 - hero.swing / 0.24 : -1;
     const angle = swung < 0 ? -0.5 : -1.3 + swung * 2.7;
     const behind = way === 'up';
@@ -650,7 +753,49 @@ export class Scene {
     if (act.shield > 0 && gear.shield) atlas.draw(pen, itemSprite(gear.shield), x + (left ? -7 : 7), y - 1);
     else if (act.shield > 0) atlas.draw(pen, 'skill-guard', x + (left ? -7 : 7), y - 1);
     if (working && job === 'fish') this.drawLine(x, y);
-    if (working && job === 'cook') this.steam(x + (left ? -18 : 18), y - 18);
+    if (working && (job === 'cook' || job === 'brew')) this.steam(x + (left ? -18 : 18), y - 18);
+  }
+
+  private toolInHand(job: string): SpriteName | undefined {
+    const tool = STILL.has(job) ? undefined : toolOf(job);
+    return tool && toolSprite(tool, this.game.state.tools[tool]);
+  }
+
+  /** The field behind the houses, as far as it has been dug. */
+  private beds(out: Drawable[]): void {
+    const { pen, atlas, room, game } = this;
+    for (let i = 0; i < game.derived.patches; i++) {
+      const [x, y] = room.plots[i] as [number, number];
+      const patch = game.state.patches[i];
+      out.push({
+        y: y - 30,
+        draw: () => {
+          atlas.draw(pen, 'soil', x, y + 3);
+          if (!patch || patch.crop < 0) return;
+          const ripe = patch.grown >= 1;
+          const name = ripe ? sprite(`crop-${patch.crop + 1}`) : patch.grown > 0.45 ? 'grow-2' : 'grow-1';
+          if (patch.giant && ripe) {
+            pen.save();
+            pen.translate(x, Math.round(y - Math.abs(Math.sin(this.time * 2)) * 2));
+            pen.scale(2, 2);
+            atlas.draw(pen, name, 0, 0);
+            pen.restore();
+            return;
+          }
+          for (let n = 0; n < 3; n++) {
+            const hop = ripe ? Math.max(0, Math.sin(this.time * 3 + n + i)) * 2 : 0;
+            atlas.draw(pen, name, x + (n - 1) * 10, y - 1 + (n % 2) * 2 - hop);
+          }
+        },
+      });
+    }
+  }
+
+  /** The secret of this place, while it still is one. */
+  private spotHere(): { spot: Spot; at: [number, number] } | null {
+    const spot = spotIn(this.name);
+    const at = this.room.secrets[0];
+    return spot && at && !this.game.state.spots.includes(spot.room) ? { spot, at } : null;
   }
 
   private drawLine(x: number, y: number): void {
@@ -694,24 +839,93 @@ export class Scene {
     const { state } = game;
     const near = (px: number, py: number, r: number): boolean => Math.hypot(px - x, py - y) < r;
     if (state.wisp.left > 0 && near(this.wispAt.x, this.wispAt.y, 18)) return () => catchWisp(game);
-    if (this.name === 'village') return null;
+    if (this.name === 'village') return this.underVillage(x, y, near);
     const { task } = state;
-    const at = room.secrets[0];
-    if (task.kind === 'field' && at && !state.secrets.includes(task.field) && near(at[0], at[1] - 9, 13))
-      return () => this.probe(task.field, at);
+    const spot = this.spotHere();
+    if (spot && near(spot.at[0], spot.at[1] - 9, 13)) return () => this.probe(spot.spot, spot.at);
+    if (this.name === 'farm') {
+      const bed = room.plots.findIndex(([px, py]) => Math.abs(px - x) < 18 && Math.abs(py - 6 - y) < 13);
+      if (bed >= 0 && (state.patches[bed]?.grown ?? 0) >= 1 && bed < game.derived.patches) return () => this.pick(bed);
+    }
     const growth = this.growths.find((g) => g.away <= 0 && near(g.x, g.y - 5, 10));
     if (growth)
       return () => {
         growth.away = 35 + Math.random() * 40;
+        if (this.growths.filter((g) => g.kind === 'tuft').length > 1 && this.growths.every((g) => g.away > 0)) gesture(game, 'lawn');
         const gold = cut(game);
         this.effects.chips(growth.x, growth.y - 4, growth.kind === 'pot' ? '#c0703a' : (BLADES[room.look] ?? '#7fb850'), 8);
         this.effects.pop(gold ? 'pip' : 'skill-vigor', growth.x, growth.y - 4);
       };
     const { foe } = this;
-    if (state.act.phase === 'fight' && foe && near(foe.x, foe.y - this.height(foe) / 2, state.act.foe?.boss ? 36 : 19))
+    if (
+      state.act.phase === 'fight' &&
+      foe &&
+      near(foe.x, foe.y - this.height(foe) / 2, state.act.foe?.boss ? 36 : state.act.foe?.elite ? 26 : 19)
+    )
       return () => this.stab();
-    if (state.pet && near(this.petAt.x, this.petAt.y - 6, 9)) return () => this.effects.pop('skill-vigor', this.petAt.x, this.petAt.y - 10);
+    if (state.pet && near(this.petAt.x, this.petAt.y - 6, 9))
+      return () => {
+        this.effects.pop('skill-vigor', this.petAt.x, this.petAt.y - 10);
+        gesture(game, 'pet');
+      };
+    // The right place looks no different from any other. That is what maps are for.
+    if (state.map && task.kind === 'field' && this.name.startsWith('field'))
+      return () => {
+        for (let i = 0; i < 2; i++) this.effects.chips(x, y, '#7a4f37', 6);
+        if (!dig(game, task.field, x, y)) return;
+        for (let i = 0; i < 6; i++) this.effects.puff(x + (Math.random() - 0.5) * 24, y - Math.random() * 10);
+        this.effects.ring(x, y, 40, '#f3cd4c', 0.9);
+      };
     return null;
+  }
+
+  private pick(bed: number): void {
+    const [x, y] = this.room.plots[bed] as [number, number];
+    const crop = this.game.state.patches[bed]?.crop ?? 0;
+    if (!harvest(this.game, bed, true)) return;
+    for (let i = 0; i < 3; i++) this.effects.after(i * 0.07, () => this.effects.pop(sprite(`crop-${crop + 1}`), x + (i - 1) * 10, y - 6));
+    this.effects.chips(x, y - 4, '#7fb850', 8);
+  }
+
+  /** People, hens and water: the village has its own small life. */
+  private underVillage(x: number, y: number, near: (px: number, py: number, r: number) => boolean): (() => void) | null {
+    const { game, room, effects } = this;
+    const { buildings } = game.state;
+    const say = (what: Gesture, text: string): void => {
+      this.say(text);
+      gesture(game, what);
+    };
+    // The hen comes first, or somebody chatting in front of her would shield her for ever.
+    if (buildings.henhouse && near(HEN[0], HEN[1], 8))
+      return () => {
+        effects.pop('puff', HEN[0], HEN[1]);
+        const before = game.state.deeds.length;
+        say('hen', '“Bok.”');
+        if (game.state.deeds.length > before) this.revenge();
+      };
+    if (this.village.meet(x, y, false))
+      return () => {
+        this.village.meet(x, y, true);
+        say('rumour', RUMOURS[this.rumour++ % RUMOURS.length] as string);
+      };
+    const at = BUILDINGS.findIndex((b, i) => {
+      const [px, py] = room.plots[i] as [number, number];
+      return buildings[b.id] && Math.abs(px - x) < 18 && y < py && y > py - 34;
+    });
+    if (at >= 0) return () => this.visit((BUILDINGS[at] as Building).id);
+    if (y > SHORE && Math.abs(x - 120) > 9)
+      return () => {
+        effects.ring(x, y, 12, '#b3e5f0', 0.7);
+        effects.pop('pip', x, y - 6);
+        gesture(game, 'coin');
+      };
+    return null;
+  }
+
+  /** Hens. Far too many hens. */
+  private revenge(): void {
+    this.say('They have been counting.');
+    for (let i = 0; i < 26; i++) this.hens.push({ x: -10 - Math.random() * 160, y: 30 + Math.random() * 120, t: Math.random() * 6 });
   }
 
   /** However fast someone clicks, an arm is only so quick. */
@@ -721,22 +935,16 @@ export class Scene {
     jab(this.game);
   }
 
-  private probe(field: number, [x, y]: [number, number]): void {
-    const { secret } = FIELDS[field] as Field;
-    if (!this.game.state.treasures.includes(secret.tool)) return this.say(secret.text);
+  private probe(spot: Spot, [x, y]: [number, number]): void {
+    if (!this.game.state.treasures.includes(spot.tool)) return this.say(spot.text);
     const { hero, effects } = this;
     effects.add(0.3, (pen, t) =>
-      this.atlas.draw(
-        pen,
-        abilitySprite(secret.tool),
-        hero.x + (x - hero.x) * t,
-        hero.y - 8 + (y - hero.y) * t - Math.sin(t * Math.PI) * 24,
-      ),
+      this.atlas.draw(pen, abilitySprite(spot.tool), hero.x + (x - hero.x) * t, hero.y - 8 + (y - hero.y) * t - Math.sin(t * Math.PI) * 24),
     );
     effects.after(0.3, () => {
       for (let i = 0; i < 5; i++) effects.puff(x + (Math.random() - 0.5) * 18, y - Math.random() * 14);
       this.shake = 0.25;
-      openSecret(this.game, field);
+      openSpot(this.game, spot.room);
     });
   }
 
@@ -746,5 +954,4 @@ export class Scene {
     action?.();
     return action !== null;
   }
-  readonly toolName = (field: number): string => ABILITIES[(FIELDS[field] as Field).secret.tool].name;
 }

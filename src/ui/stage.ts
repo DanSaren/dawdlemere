@@ -1,18 +1,20 @@
 import { button, el, type Live } from '../core/dom.ts';
 import { ABILITIES } from '../game/content/abilities.ts';
-import { BOSS, REGIONS } from '../game/content/world.ts';
+import { BOSS, REGIONS, TRAITS } from '../game/content/world.ts';
 import type { BuffId } from '../game/state.ts';
 import { ROOM_H, ROOM_W } from '../scene/rooms.ts';
 import type { Scene } from '../scene/scene.ts';
 import type { Ui } from './context.ts';
 import { icon } from './icon.ts';
 import { tip } from './tooltip.ts';
-import { type Banner, region, taskWords } from './words.ts';
+import { type Banner, field, region, taskWords } from './words.ts';
 
-const BUFFS: Record<BuffId, [string, 'boots-5' | 'house' | 'star']> = {
-  hurry: ['Tailwind: twice as fast', 'boots-5'],
-  fortune: ['Market day: the village earns sevenfold', 'house'],
+const BUFFS: Record<BuffId, [string, 'boots-9' | 'house' | 'star' | 'pipe' | 'lantern']> = {
+  hurry: ['Tailwind: everything goes much faster', 'boots-9'],
+  fortune: ['Market day: the village earns threefold', 'house'],
   bounty: ['Clear head: double experience and gold from foes', 'star'],
+  reel: ['The Miller’s Reel: work goes a quarter faster', 'pipe'],
+  festival: ['Good spirits after the festival: 20% more experience', 'lantern'],
 };
 const BANNER_TIME = 3200;
 
@@ -28,7 +30,7 @@ export class Stage {
   private showing = 0;
   private bubbleTimer = 0;
 
-  constructor(ui: Ui, live: Live, toggleMini: () => void) {
+  constructor(ui: Ui, live: Live, toggleMini: () => void, pipe: HTMLElement) {
     const { game } = ui;
     const { state } = game;
     this.canvas.setAttribute('role', 'img');
@@ -45,7 +47,9 @@ export class Stage {
         'span',
         'buff',
         icon(face, 1),
-        live.text(() => `${Math.ceil(state.buffs[id] ?? 0)}`),
+        live.text(() =>
+          (state.buffs[id] ?? 0) > 99 ? `${Math.ceil((state.buffs[id] ?? 0) / 60)}m` : `${Math.ceil(state.buffs[id] ?? 0)}`,
+        ),
       );
       buffs.append(
         live.show(
@@ -57,7 +61,11 @@ export class Stage {
     const mini = tip(button('mini-button', toggleMini, '▣'), () => [ui.settings.mini ? 'Show everything' : 'Only the picture']);
     mini.setAttribute('aria-label', 'Small window');
 
-    const boss = (): boolean => state.act.foe?.boss === true;
+    const boss = (): boolean => state.act.foe?.boss === true || state.act.foe?.elite === true;
+    const named = (): string => {
+      const { foe } = state.act;
+      return foe?.elite ? field(foe.field).elite.name : state.task.kind === 'dungeon' ? region(state.task.region).dungeon.boss.name : '';
+    };
     const cast = live.show(
       el(
         'div',
@@ -82,7 +90,8 @@ export class Stage {
       el(
         'div',
         'guardian',
-        live.text(() => (state.task.kind === 'dungeon' ? region(state.task.region).dungeon.boss.name : ''), 'title'),
+        live.text(named, 'title'),
+        live.text(() => (state.act.foe?.elite ? TRAITS[field(state.act.foe.field).elite.trait] : ''), 'trait'),
         live.bar('guardian-bar', () => (state.act.foe ? state.act.foe.hp / state.act.foe.max : 0)),
       ),
       boss,
@@ -97,6 +106,7 @@ export class Stage {
       cast,
       this.banner,
       this.bubble,
+      pipe,
     );
   }
 

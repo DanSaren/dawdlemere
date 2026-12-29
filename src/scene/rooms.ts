@@ -1,4 +1,6 @@
 import raw from '../assets/rooms.json';
+import { JOBS } from '../game/content/materials.ts';
+import { regionOfTier } from '../game/content/tiers.ts';
 import { DUNGEON } from '../game/content/world.ts';
 import type { Task } from '../game/state.ts';
 import { loadImage } from './atlas.ts';
@@ -11,7 +13,9 @@ export interface Room {
   readonly tufts: Point[];
   readonly pots: Point[];
   readonly secrets: Point[];
-  readonly work: Partial<Record<'wood' | 'mine' | 'fish' | 'smith' | 'cook', [number, number, 'up' | 'down' | 'left' | 'right'][]>>;
+  readonly work: Partial<
+    Record<'wood' | 'mine' | 'fish' | 'rune' | 'smith' | 'cook' | 'brew' | 'farm', [number, number, 'up' | 'down' | 'left' | 'right'][]>
+  >;
   readonly plots: Point[];
   readonly glints: Point[];
 }
@@ -22,12 +26,15 @@ export const ROOM_H = 160;
 const pictures = import.meta.glob<string>('../assets/rooms/*.png', { eager: true, query: '?url', import: 'default' });
 const loaded = new Map<string, Promise<HTMLImageElement>>();
 
+/** The picture of a place as an address, for use in the page. */
+export const roomUrl = (name: string): string => pictures[`../assets/rooms/${name}.png`] as string;
+
 /** Keeps only the last few pictures, so that a long session does not collect them all. */
 export function roomPicture(name: string): Promise<HTMLImageElement> {
   const known = loaded.get(name);
   if (known) return known;
   if (loaded.size > 5) loaded.delete(loaded.keys().next().value as string);
-  const picture = loadImage(pictures[`../assets/rooms/${name}.png`] as string);
+  const picture = loadImage(roomUrl(name));
   loaded.set(name, picture);
   return picture;
 }
@@ -35,6 +42,7 @@ export function roomPicture(name: string): Promise<HTMLImageElement> {
 export function roomFor(task: Task, step: number): string {
   if (task.kind === 'field') return `field-${task.field + 1}`;
   if (task.kind === 'dungeon') return `${DUNGEON[step] === 'boss' ? 'lair' : 'hall'}-${task.region + 1}`;
-  if (task.kind === 'job' && (task.job === 'wood' || task.job === 'mine' || task.job === 'fish')) return `work-${task.tier + 1}`;
+  if (task.kind === 'job' && task.job === 'tend') return 'farm';
+  if (task.kind === 'job' && !JOBS[task.job].needs) return `work-${regionOfTier(task.tier) + 1}`;
   return 'workshop';
 }

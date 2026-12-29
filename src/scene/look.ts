@@ -1,11 +1,12 @@
 import ramps from '../assets/ramps.json';
 import { ABILITIES } from '../game/content/abilities.ts';
 import { type Item, KIND } from '../game/content/items.ts';
+import type { ToolId } from '../game/content/materials.ts';
 import type { State } from '../game/state.ts';
 import { type Atlas, boxOf, isSprite, type Look, type SpriteName } from './atlas.ts';
 
-export const itemTier = (level: number): number => Math.min(5, Math.ceil(level / 3));
-export const itemSprite = (item: Pick<Item, 'kind' | 'level'>): SpriteName => sprite(`${item.kind}-${itemTier(item.level)}`);
+export const itemSprite = (item: Pick<Item, 'kind' | 'tier'>): SpriteName => sprite(`${item.kind}-${item.tier + 1}`);
+export const toolSprite = (id: ToolId, tier: number): SpriteName => sprite(`tool-${id}-${tier + 1}`);
 export function sprite(name: string): SpriteName {
   if (!isSprite(name)) throw new Error(`No sprite "${name}"`);
   return name;
@@ -52,12 +53,12 @@ export class Figure {
   }
 }
 
-const dye = (item?: Item): readonly number[] | undefined => (item ? ramps.metals[itemTier(item.level) - 1] : undefined);
-export const heroKey = (s: State): string => `${s.gear.hood?.level ?? 0}/${s.gear.tunic?.level ?? 0}`;
+const dye = (item?: Item): readonly number[] | undefined => (item ? ramps.metals[item.tier] : undefined);
+export const heroKey = (s: State): string => `${s.gear.head?.tier ?? -1}/${s.gear.body?.tier ?? 0}`;
 /** Plain cloth until better is worn: the first tunic keeps its violet. */
 export const heroColours = (s: State): [readonly number[] | undefined, readonly number[] | undefined] => [
-  dye(s.gear.hood),
-  (s.gear.tunic?.level ?? 0) > 1 ? dye(s.gear.tunic) : undefined,
+  dye(s.gear.head),
+  s.gear.body?.tier || s.gear.body?.rarity ? dye(s.gear.body) : undefined,
 ];
 export const clothOf = (n: number): readonly number[] => ramps.cloth[n % ramps.cloth.length] as number[];
 

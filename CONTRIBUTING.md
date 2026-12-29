@@ -3,12 +3,11 @@
 ```
 src/core       random numbers, number formats, a very small page helper
 src/game       the rules: no screen, no clock, no browser
-  content/     what there is: creatures, places, gear, buildings, errands (plain data)
-  systems/     what happens: combat, work, loot, finds, trade
+  content/     what there is: creatures, places, gear, buildings, secrets, errands (plain data)
+  systems/     what happens: combat, work, farm, magic, loot, finds, deeds, trade
   state.ts     everything that is saved
   derive.ts    everything that follows from it
   game.ts      one tick of a tenth of a second, and the commands
-  catchup.ts   the time you were away, played by the same rules
 src/scene      the picture: listens to the game and draws it
 src/audio      sounds and music, made on the spot
 src/ui         the page: stage, HUD, log and one file per panel
@@ -37,12 +36,19 @@ changing any number.
 ## Adding things
 
 **A creature or place.** Add the field to `REGIONS` in `src/game/content/world.ts`. Draw the creature and its curio in
-`tools/art/sprites/`, and its place as a small text map in `tools/art/rooms/maps.ts`. Then `npm run art`.
+`tools/art/sprites/`, give its elite some colours in `elites.ts`, draw its place as a small text map in
+`tools/art/rooms/maps.ts`, and put it on the map in `tools/art/world.ts`. Then `npm run art`.
 
-**Gear, a storied piece, a fitting.** `src/game/content/items.ts`. A new power for a storied piece is one entry in
-`PERKS` and one line where it takes effect.
+**Gear, a legendary piece, an enchantment.** `src/game/content/items.ts` and `enchants.ts`. A bonus to a figure is data
+only. Anything cleverer is one entry in `PERKS` and one line where it takes effect.
+
+**A tier.** `src/game/content/tiers.ts` holds the levels and the rule for how fast work goes stale. Every list in
+`materials.ts` needs a name for it, and `METALS` in `tools/art/palette.ts` a colour.
 
 **A building or a wish.** `src/game/content/village.ts`, plus a drawing in `tools/art/sprites/village.ts`.
+
+**A secret.** A spot, a song or a deed: `src/game/content/secrets.ts`. Spots stand where a room has an `A`. Deeds are
+noticed in `src/game/systems/deeds.ts`, which sees every event and the few gestures the page reports.
 
 **An errand.** One entry in `src/game/content/quests.ts`. Add new ones at the end: a save remembers its place by number.
 
@@ -57,6 +63,7 @@ part of the repository, so nobody needs this step just to build the game.
 ```sh
 npm run art -- sheet look.png '^pet-'       # sprites whose name matches, enlarged
 npm run art -- rooms look.png '^field-1$'   # rooms, enlarged
+npm run art -- world look.png               # the map with its marks
 ```
 
 One palette, light from the upper left, outlines in a dark shade of the thing itself, upright eyes with a glint.

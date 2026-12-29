@@ -1,4 +1,5 @@
 import { alpha, type Colour, INK, METALS, mix, R, type Ramp, WHITE } from '../palette.ts';
+import { goods } from '../sprites/goods.ts';
 import { Surface as Canvas, type Surface, sprite } from '../surface.ts';
 import type { Look, RoomMap } from './maps.ts';
 
@@ -19,13 +20,13 @@ interface Land {
 
 // ---- Smooth noise, the same on every machine
 
-const hash = (x: number, y: number, seed: number): number => {
+export const hash = (x: number, y: number, seed: number): number => {
   let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 1274126177);
   h = Math.imul(h ^ (h >>> 13), 1103515245);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 const smooth = (t: number): number => t * t * (3 - 2 * t);
-function noise(x: number, y: number, scale: number, seed: number): number {
+export function noise(x: number, y: number, scale: number, seed: number): number {
   const [gx, gy] = [x / scale, y / scale];
   const [ix, iy] = [Math.floor(gx), Math.floor(gy)];
   const [fx, fy] = [smooth(gx - ix), smooth(gy - iy)];
@@ -115,7 +116,7 @@ const willow = (v: number): Surface =>
 
 // ---- The five regions and what lies beneath them
 
-const LANDS: Record<Look, Land> = {
+export const LANDS: Record<Look, Land> = {
   meadow: {
     ground: R.leaf,
     path: R.wood,
@@ -132,7 +133,7 @@ const LANDS: Record<Look, Land> = {
     rock: R.bark,
     flowers: [R.violet[3], R.ice[2]],
     tree: roundTree(R.pine, R.bark),
-    metal: METALS[1] as Ramp,
+    metal: METALS[2] as Ramp,
   },
   hills: {
     ground: R.autumn,
@@ -141,7 +142,7 @@ const LANDS: Record<Look, Land> = {
     rock: R.bark,
     flowers: [R.gold[3], R.red[3]],
     tree: roundTree(R.copper, R.hair),
-    metal: METALS[2] as Ramp,
+    metal: METALS[4] as Ramp,
   },
   marsh: {
     ground: R.moss,
@@ -150,7 +151,7 @@ const LANDS: Record<Look, Land> = {
     rock: R.slate,
     flowers: [R.cream[3], R.pink[3]],
     tree: willow,
-    metal: METALS[3] as Ramp,
+    metal: METALS[6] as Ramp,
   },
   snow: {
     ground: R.ice,
@@ -159,7 +160,7 @@ const LANDS: Record<Look, Land> = {
     rock: R.slate,
     flowers: [R.blue[3], R.violet[3]],
     tree: pineTree(R.pine, R.bark, true),
-    metal: METALS[4] as Ramp,
+    metal: METALS[8] as Ramp,
   },
   cellar: { ground: R.wood, path: R.hair, water: R.blue, rock: R.bark, flowers: [], tree: willow, metal: R.copper, indoors: true },
   oak: { ground: R.hair, path: R.wood, water: R.teal, rock: R.wood, flowers: [], tree: willow, metal: R.leaf, indoors: true },
@@ -170,7 +171,7 @@ const LANDS: Record<Look, Land> = {
 };
 
 /** The colours a land is really painted with: calmer than the ramp, so that figures stand out. */
-function groundTones(land: Land, look: Look): { base: Colour; patch: Colour; blade: Colour; dark: Colour } {
+export function groundTones(land: Land, look: Look): { base: Colour; patch: Colour; blade: Colour; dark: Colour } {
   const g = land.ground;
   if (look === 'snow') return { base: mix(g[3], g[4], 0.45), patch: mix(g[3], g[4], 0.8), blade: mix(g[2], g[3], 0.5), dark: g[2] };
   if (look === 'hills')
@@ -204,7 +205,7 @@ export function paintRoom({ look, map }: RoomMap, seed: number): { picture: Surf
   const raw = (cx: number, cy: number): string => (rows[Math.max(0, Math.min(9, cy))] as string)[Math.max(0, Math.min(14, cx))] as string;
   rows.forEach((row, y) =>
     [...row].forEach((c, x) => {
-      if (/[1-4AgpF@]/.test(c) && [raw(x - 1, y + 1), raw(x, y + 1), raw(x + 1, y + 1)].includes('T'))
+      if (/[1-4AgpFRS@]/.test(c) && [raw(x - 1, y + 1), raw(x, y + 1), raw(x + 1, y + 1)].includes('T'))
         throw new Error(`"${c}" at ${x},${y} would stand inside a tree:\n${map}`);
     }),
   );
@@ -238,13 +239,18 @@ function collect(rows: string[], look: Look, cell: (x: number, y: number) => str
       else if ('1234'.includes(c)) spots.monsters[Number(c) - 1] = [x, y];
       else if (c === 'g') spots.tufts.push([x, y]);
       else if (c === 'p') spots.pots.push([x, y]);
-      else if (c === 'A' || c === 'B') spots.secrets.push([x, y + 2]);
+      else if (c === 'A') spots.secrets.push([x, y + 2]);
       else if (c === 'W') work('wood', x, y + 14, 'up');
       else if (c === 'M') work('mine', x, y + 14, 'up');
       else if (c === 'F') work('fish', x, y, cell(cx, cy + 1) === '~' ? 'down' : cell(cx - 1, cy) === '~' ? 'left' : 'right');
       else if (c === 'V') work('smith', x, y + 13, 'up');
       else if (c === 'H') work('cook', x + 18, y, 'left');
-      else if (c === 'C') work('cook', x - 18, y, 'right');
+      else if (c === 'C') work('brew', x - 18, y, 'right');
+      else if (c === 'R') work('rune', x, y + 13, 'up');
+      else if (c === 'S') {
+        spots.plots.push([x, y]);
+        work('farm', x, y + 11, 'up');
+      }
     });
   });
   if (look === 'meadow' && rows[9] === '~~~~~~~=~~~~~~~')
@@ -509,6 +515,7 @@ const THINGS: Record<string, (land: Land, look: Look, v: number) => Surface> = {
     }),
   r: (land) => boulder(land.rock === R.cream ? R.stone : land.rock),
   M: (land) => boulder(R.stone, land.metal),
+  R: () => goods.runestone as Surface,
   s: () =>
     sprite(18, 14, (s) => {
       s.part((p) =>
@@ -629,7 +636,7 @@ function paintThings(s: Surface, land: Land, look: Look, rows: string[], seed: n
       const thing = tree ? land.tree(v) : THINGS[c]?.(land, look, v);
       if (!thing) return;
       const wobble = tree ? Math.round((hash(cx, cy, seed + 40) - 0.5) * 7) : 0;
-      const foot = c === 'k' ? 34 : c === 'M' ? y + 4 : y + (c === 'W' ? 2 : wobble / 2);
+      const foot = c === 'k' ? 34 : c === 'M' || c === 'R' ? y + 4 : y + (c === 'W' ? 2 : wobble / 2);
       const left = Math.round(x - thing.w / 2 + (c === 'W' ? 0 : wobble));
       if (!SHADOWLESS.has(c)) {
         const wide = thing.w * (tree ? 0.36 : 0.52);

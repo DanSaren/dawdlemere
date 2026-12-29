@@ -36,10 +36,14 @@ export const R = {
   pink: ramp('55234a 94406a d06c8a f0a0a8 fcd6cc'),
   night: ramp('100f20 1c1b36 2c2c52 444674 6a6e9c'),
   hair: ramp('2a1620 4a2a26 744330 9c6540 c8925c'),
+  pewter: ramp('2e2832 58505c 8c8288 bab0ae ece4d8'),
+  mint: ramp('1c2e26 3a5c3c 648f4e 9ac468 e2f0a4'),
+  moon: ramp('32264a 685892 a090ca cfc4ea fbf4ff'),
+  star: ramp('14112a 2a2552 4a4390 8d83da fdf2a6'),
 } as const satisfies Record<string, Ramp>;
 
-/** Metals of the five regions, in order. Items, ores and bars take their colours from here. */
-export const METALS: readonly Ramp[] = [R.copper, R.iron, R.blue, R.teal, R.gold];
+/** Metals of the ten tiers, in order. Gear, tools, ores and bars take their colours from here. */
+export const METALS: readonly Ramp[] = [R.copper, R.pewter, R.iron, R.mint, R.blue, R.red, R.teal, R.moon, R.gold, R.star];
 
 const channels = (c: Colour): [number, number, number] => [c >>> 24, (c >>> 16) & 255, (c >>> 8) & 255];
 

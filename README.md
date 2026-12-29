@@ -13,7 +13,7 @@
 [![check](https://github.com/DanSaren/dawdlemere/actions/workflows/check.yml/badge.svg)](https://github.com/DanSaren/dawdlemere/actions/workflows/check.yml)
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-7a4f37)](LICENSE)
 
-<img src="docs/road.png" width="820" alt="The hero in the woods of Tanglewood, with three Mothlamps about">
+<img src="docs/road.png" width="820" alt="The hero in the woods of Tanglewood, with three Mothlamps about, and the map of the world beside them">
 
 </div>
 
@@ -22,17 +22,23 @@ Your hero sets out to get them back. You can watch, help, or get on with your wo
 
 ## The game
 
-- **It plays while you do something else.** The hero fights, fishes, fells and forges on their own, also while the
-  game is closed. Come back to a bag full of finds and a list of things you can now afford.
+- **It plays while you do something else.** The hero fights, fishes, fells and forges on their own while the game runs
+  in a corner of your screen. Close it and the world waits: everything is as you left it.
 - **It is better when you look.** Guardians draw breath before a heavy blow: raise your shield in time and they
-  stagger. Grass hides coins. Wisps drift past and pay whoever catches them.
+  stagger. Crops picked by hand are worth more. Wisps drift past and pay whoever catches them.
+- **There is always a bigger tree.** Twelve skills to level 99 and ten tiers of everything. Work that has become easy
+  teaches less and less, so the next wood, the next metal and the next road are always worth the walk.
+- **Gear matters.** Eighteen kinds of weapon, armour and jewel in ten metals. Good armour asks for Defence, staves and
+  robes for Magic, and all of it for somebody who mined the ore. Enchant it, or take it apart for the next piece.
+- **Some of them have names.** Now and then an elite turns up: rare, tough, and carrying things nobody else does.
 - **Dungeons change the world.** Each of the five hides a treasure that is an ability in a fight and a key outside:
   that cracked boulder on the very first road has been waiting for your bombs.
-- **The village is yours to grow.** Beehives, bakeries and one bell foundry earn gold by themselves. Hold a Lantern
-  Festival to start the village over, brighter for good. The hero never starts over.
-- **There is always a next thing.** Eight skills to level 99, gear in five rarities, ten storied pieces with powers
-  of their own, fifteen curios, fifteen secrets and a few shy companions.
+- **The village is yours to build**, out of the wood and metal you bring home. Feed the houses from your own field and
+  they work twice as hard. Every one of them helps you out there.
+- **Not everything is explained.** Treasure maps, songs for a reed pipe, things hidden in the scenery, and deeds that
+  nobody tells you to do. Ask the villagers. Leave the hens alone.
 
+<p align="center"><img src="docs/skills.png" width="49%" alt="Twelve skills, and the waters to fish in"> <img src="docs/elite.png" width="49%" alt="An elite has turned up"></p>
 <p align="center"><img src="docs/guardian.png" width="49%" alt="Nan Longlegs, guardian of the Hollow Oak"> <img src="docs/village.png" width="49%" alt="The village with its lanterns"></p>
 
 The small button on the picture folds the game down to a little window. On Windows and X11 the desktop app keeps that
@@ -43,7 +49,8 @@ window on top of the others. Wayland leaves that choice to you: look for _Always
 | Key          |                                             |
 | ------------ | ------------------------------------------- |
 | `Space`, `1` | Raise the shield                            |
-| `2` to `7`   | Use an ability yourself, half as hard again |
+| `2` to `0`   | Use an ability yourself, half as hard again |
+| `P`          | Take out the reed pipe; `1` to `5` play it  |
 | `Esc`        | Leave the small window                      |
 
 ## Install

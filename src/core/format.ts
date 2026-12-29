@@ -25,3 +25,6 @@ export function span(seconds: number): string {
 }
 
 export const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Once, twice, 3 times. */
+export const times = (n: number): string => (n === 1 ? 'once' : n === 2 ? 'twice' : `${short(n)} times`);

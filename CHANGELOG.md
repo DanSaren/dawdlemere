@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.0.0
+
+A wider world. So much has changed that everybody starts a new journey; companions from the first edition come along,
+and the old save stays where it was.
+
+- The world waits while the game is closed. Progress is made only while it runs, also in the background.
+- Ten tiers of wood, ore, fish, runes, crops and gear instead of five. Work that has become easy teaches less and less,
+  and in the end nothing. Levels take longer, and every new tier is worth it.
+- Gold is scarcer and prices are higher. Buildings and tools cost wood and metal too, better ones as they grow.
+- Four new skills. Magic: runes, spells, staves and enchanting. Farming: a field behind the houses whose crops feed the
+  village. Alchemy: ten potions. Hunting: bounties and elites.
+- Gear asks for a level: Defence for armour, Attack for weapons, Magic for staves and robes. Defence also blocks.
+- Fifteen elites with names, tempers and legendary pieces of their own.
+- Eighteen kinds of gear instead of nine, ten metals, thirty-one legendary pieces, thirteen enchantments and
+  twenty-four trinkets.
+- Forty-nine secrets instead of fifteen: more hidden spots, six songs for the reed pipe, eighteen deeds nobody asks for,
+  and treasure maps to follow.
+- A painted map of the world to travel by, an inventory with your hero in it, skills with everything they open, and a
+  village where every house helps you.
+- The Lantern Festival no longer takes the village apart. Everybody brings something instead.
+
 ## 1.0.0
 
 The first edition.

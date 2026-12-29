@@ -2,8 +2,10 @@ import { type Colour, INK, METALS, mix, R, type Ramp, WHITE } from '../palette.t
 import { icon, type Surface } from '../surface.ts';
 
 const flat = (c: Colour): Ramp => [c, c, c, c, c];
-const WOODS: readonly Ramp[] = [R.wood, R.hair, R.bark, R.moss, R.bone];
-const FISH: readonly Ramp[] = [R.iron, R.copper, R.red, R.teal, R.ice];
+const WOODS: readonly Ramp[] = [R.wood, R.copper, R.hair, R.bark, R.autumn, R.stone, R.moss, R.teal, R.bone, R.cream];
+const FISH: readonly Ramp[] = [R.iron, R.gold, R.copper, R.mint, R.red, R.autumn, R.teal, R.violet, R.ice, R.blue];
+/** Gems and linings run through these, so that neighbours never match. */
+const GEMS: readonly Ramp[] = [R.red, R.leaf, R.gold, R.violet, R.ice, R.teal, R.pink, R.copper, R.blue, R.red];
 
 /** One drawing per kind of gear; the metal decides its colours. */
 const GEAR: Record<string, (s: Surface, m: Ramp, tier: number) => void> = {
@@ -78,7 +80,7 @@ const GEAR: Record<string, (s: Surface, m: Ramp, tier: number) => void> = {
           [8, 13.6],
           [3, 8],
         ],
-        [R.wood, R.red, R.leaf, R.violet, R.blue][tier] as Ramp,
+        [R.wood, R.leaf, R.red, R.wood, R.violet, R.slate, R.blue, R.night, R.red, R.violet][tier] as Ramp,
       );
       p.line(2, 2, 13, 2, m[3]).line(2, 2, 2, 8, m[3]);
     });
@@ -157,7 +159,7 @@ const GEAR: Record<string, (s: Surface, m: Ramp, tier: number) => void> = {
             [11, 3],
             [8, 6.5],
           ],
-          [R.red, R.leaf, R.gold, R.violet, R.ice][tier] as Ramp,
+          GEMS[tier] as Ramp,
         )
         .set(7, 2, WHITE),
     );
@@ -165,7 +167,196 @@ const GEAR: Record<string, (s: Surface, m: Ramp, tier: number) => void> = {
   amulet: (s, m, tier) => {
     s.line(2, 1, 6, 7, m[2]).line(13, 1, 9, 7, m[2]).set(3, 2, m[4]).set(12, 2, m[4]);
     s.part((p) => p.ball(8, 10.5, 4.5, 4.5, m));
-    s.ball(8, 10.5, 2.6, 2.6, [R.leaf, R.violet, R.red, R.gold, R.blue][tier] as Ramp).set(7, 9, WHITE);
+    s.ball(8, 10.5, 2.6, 2.6, GEMS[(tier + 3) % 10] as Ramp).set(7, 9, WHITE);
+  },
+  axe: (s, m) => {
+    s.line(11, 3, 2, 13, R.wood[3]).line(12, 3, 3, 13, R.wood[1]);
+    s.part((p) =>
+      p
+        .poly(
+          [
+            [6, 1],
+            [11, 3],
+            [13, 5],
+            [15, 10],
+            [10, 11],
+            [9, 7],
+            [5, 6],
+          ],
+          m,
+        )
+        .line(6, 1, 5, 5, m[4])
+        .line(14, 10, 10, 10, m[4]),
+    );
+    s.rect(1, 13, 2, 2, R.gold[2]);
+  },
+  dagger: (s, m) => {
+    s.part((p) => p.line(11, 4, 7, 8, m[2], 2).line(11, 4, 7, 8, m[4]).set(12, 3, m[4]).set(13, 3, m[3]).set(12, 5, m[1]));
+    s.part((p) => p.line(4, 7, 8, 11, R.gold[2]).line(4, 6, 9, 11, R.gold[3]));
+    s.line(5, 10, 3, 12, R.red[2]).line(5, 11, 4, 12, R.red[1]).rect(2, 12, 2, 2, R.gold[2]);
+  },
+  staff: (s, m, tier) => {
+    s.line(9, 7, 2, 14, R.wood[3]).line(10, 7, 3, 14, R.wood[1]);
+    s.part((p) => p.line(8, 7, 7, 3, m[2]).line(7, 3, 9, 1, m[3]).line(10, 9, 14, 8, m[2]).line(14, 8, 15, 6, m[1]));
+    s.part((p) => p.ball(11.5, 4.5, 3, 3, GEMS[tier] as Ramp));
+    s.set(10, 3, WHITE);
+  },
+  helm: (s, m) => {
+    s.part((p) => p.ball(8, 7.5, 6.4, 6.4, m).rect(2, 7, 12, 6, m[2]).rect(2, 7, 2, 6, m[3]).rect(12, 7, 2, 6, m[1]));
+    s.rect(4, 7, 8, 2, INK).rect(7, 7, 2, 7, INK).rect(7, 1, 2, 6, m[4]).rect(2, 13, 4, 1, m[1]).rect(10, 13, 4, 1, m[1]);
+    s.part((p) => p.line(8, 0, 12, 1, R.red[2], 2).line(12, 1, 14, 4, R.red[1], 2));
+  },
+  hat: (s, m, tier) => {
+    s.part((p) =>
+      p.poly(
+        [
+          [4, 11],
+          [7, 3],
+          [11, 0],
+          [14, 3],
+          [11, 4],
+          [12, 11],
+        ],
+        m,
+      ),
+    );
+    s.part((p) => p.ball(8, 12, 7.6, 2.6, m));
+    s.rect(4, 9, 8, 2, (GEMS[tier] as Ramp)[2]).rect(7, 9, 2, 2, R.gold[3]);
+  },
+  plate: (s, m) => {
+    s.part((p) => p.ball(3.5, 5, 3, 3, m).ball(12.5, 5, 3, 3, m));
+    s.part((p) =>
+      p
+        .poly(
+          [
+            [4, 2],
+            [12, 2],
+            [13, 8],
+            [11, 14],
+            [5, 14],
+            [3, 8],
+          ],
+          m,
+        )
+        .rect(7, 4, 2, 9, m[3])
+        .rect(7, 4, 1, 9, m[4])
+        .line(4, 9, 11, 9, m[1])
+        .line(5, 12, 10, 12, m[1]),
+    );
+    s.rect(6, 2, 4, 1, INK);
+  },
+  robe: (s, m, tier) => {
+    s.part((p) =>
+      p
+        .poly(
+          [
+            [5, 1],
+            [11, 1],
+            [15, 6],
+            [13, 9],
+            [11, 7],
+            [14, 15],
+            [2, 15],
+            [5, 7],
+            [3, 9],
+            [1, 6],
+          ],
+          m,
+        )
+        .line(5, 9, 4, 14, m[1])
+        .line(11, 9, 12, 14, m[1]),
+    );
+    const trim = GEMS[(tier + 5) % 10] as Ramp;
+    s.rect(7, 2, 2, 13, trim[2]).rect(7, 2, 1, 13, trim[3]).rect(5, 8, 6, 1, R.gold[3]).rect(2, 14, 12, 1, trim[2]);
+  },
+  gloves: (s, m) => {
+    for (const [x, y] of [
+      [0, 3],
+      [7, 1],
+    ] as const)
+      s.part((p) =>
+        p
+          .rect(x + 1, y + 8, 6, 4, m[1])
+          .rect(x + 1, y + 8, 6, 1, m[3])
+          .rect(x + 1, y + 2, 6, 6, m[2])
+          .rect(x + 1, y + 1, 1, 6, m[3])
+          .rect(x + 3, y, 1, 5, m[3])
+          .rect(x + 5, y + 1, 1, 4, m[3])
+          .rect(x + 7, y + 4, 2, 3, m[2]),
+      );
+  },
+  cloak: (s, m, tier) => {
+    s.part((p) =>
+      p
+        .poly(
+          [
+            [5, 2],
+            [11, 2],
+            [14, 12],
+            [12, 15],
+            [10, 13],
+            [8, 15],
+            [5, 13],
+            [3, 15],
+            [1, 12],
+          ],
+          m,
+        )
+        .line(6, 5, 4, 12, m[1])
+        .line(10, 5, 11, 12, m[1])
+        .line(8, 5, 8, 12, m[3]),
+    );
+    s.part((p) => p.rect(4, 1, 8, 3, (GEMS[tier] as Ramp)[2]).rect(4, 1, 8, 1, (GEMS[tier] as Ramp)[3]));
+    s.rect(7, 2, 2, 2, R.gold[4]);
+  },
+};
+
+/** The five tools, in the metal they are made of. */
+const TOOLS: Record<string, (s: Surface, m: Ramp) => void> = {
+  axe: (s, m) => {
+    s.line(10, 4, 3, 13, R.wood[3]).line(11, 4, 4, 13, R.wood[1]);
+    s.part((p) =>
+      p
+        .poly(
+          [
+            [7, 2],
+            [11, 0],
+            [15, 6],
+            [14, 10],
+            [10, 6],
+          ],
+          m,
+        )
+        .line(14, 5, 13, 9, m[4]),
+    );
+  },
+  pick: (s, m) => {
+    s.line(9, 6, 2, 13, R.wood[3]).line(10, 6, 3, 13, R.wood[1]);
+    s.part((p) => p.line(3, 3, 8, 3, m[3], 2).line(8, 3, 12, 7, m[2], 2).line(12, 7, 12, 12, m[2], 2).rect(3, 3, 5, 1, m[4]));
+  },
+  rod: (s, m) => {
+    s.line(1, 14, 11, 1, m[3])
+      .line(2, 14, 12, 1, m[1])
+      .line(12, 2, 12, 9, R.cream[3])
+      .rect(11, 9, 3, 3, R.red[2])
+      .rect(11, 9, 3, 1, WHITE)
+      .line(12, 12, 12, 13, R.iron[4])
+      .line(10, 14, 12, 14, R.iron[4]);
+    s.part((p) => p.ball(5, 11, 2.4, 2.4, m));
+  },
+  hammer: (s, m) => {
+    s.line(9, 6, 3, 13, R.wood[3]).line(10, 6, 4, 13, R.wood[1]);
+    s.part((p) => p.rect(5, 2, 9, 5, m[2]).rect(5, 2, 9, 1, m[4]).rect(5, 6, 9, 1, m[1]).rect(13, 2, 2, 5, m[3]).rect(4, 3, 1, 3, m[1]));
+  },
+  sickle: (s, m) => {
+    s.line(5, 11, 3, 14, R.wood[3]).line(6, 11, 4, 14, R.wood[1]);
+    s.part((p) =>
+      p.fill((x, y) => {
+        const a = Math.hypot(x + 0.5 - 8, y + 0.5 - 7);
+        const b = Math.hypot(x + 0.5 - 9.4, y + 0.5 - 8.4);
+        return a < 6.6 && b > 4.9 && !(x > 9 && y > 9) ? (a > 5.4 ? m[4] : a > 4 ? m[3] : m[2]) : undefined;
+      }),
+    );
   },
 };
 
@@ -173,6 +364,8 @@ const gear = (): Record<string, Surface> => {
   const out: Record<string, Surface> = {};
   for (const [kind, draw] of Object.entries(GEAR))
     METALS.forEach((m, tier) => (out[`${kind}-${tier + 1}`] = icon((s) => draw(s, m, tier))));
+  for (const [tool, draw] of Object.entries(TOOLS))
+    METALS.forEach((m, tier) => (out[`tool-${tool}-${tier + 1}`] = icon((s) => draw(s, m))));
   return out;
 };
 
@@ -277,8 +470,9 @@ const materials = (): Record<string, Surface> => {
       s.part((p) => p.ball(8, 10, 7.4, 4.6, R.wood));
       const cooked = fish(new (s.constructor as new (w: number, h: number) => Surface)(16, 16), f).map((c) => mix(c, R.copper[2], 0.5));
       s.stamp(cooked, 0, -1).line(5, 5, 4, 9, R.wood[1]).line(8, 5, 7, 9, R.wood[1]);
-      if (i > 1) s.rect(11, 11, 2, 2, R.gold[3]);
-      if (i > 0) s.rect(4, 12, 2, 1, R.leaf[3]).set(6, 11, R.leaf[2]);
+      if (i % 3 === 2) s.rect(11, 11, 2, 2, R.gold[3]);
+      if (i % 2) s.rect(4, 12, 2, 1, R.leaf[3]).set(6, 11, R.leaf[2]);
+      if (i > 5) s.rect(10, 4, 2, 2, R.red[3]).set(10, 4, R.red[4]);
     });
   });
   return out;

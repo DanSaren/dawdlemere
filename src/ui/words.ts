@@ -1,37 +1,59 @@
 import { percent, short, span } from '../core/format.ts';
 import { ABILITIES } from '../game/content/abilities.ts';
+import { ENCHANTS, ROMAN } from '../game/content/enchants.ts';
 import { type Item, KIND, PERKS, RARITIES, STAT_IDS, STATS, UNIQUES } from '../game/content/items.ts';
-import { METAL_NAMES, materialName } from '../game/content/materials.ts';
+import { JOBS, METAL_NAMES, materialId, materialName, TOOLS } from '../game/content/materials.ts';
 import { PETS } from '../game/content/pets.ts';
 import { QUESTS, type Reward } from '../game/content/quests.ts';
-import { SKILLS } from '../game/content/skills.ts';
+import { DEEDS, SONGS } from '../game/content/secrets.ts';
+import { SKILLS, type SkillId, TALENT_IDS, TALENTS } from '../game/content/skills.ts';
+import { TIER_LEVEL } from '../game/content/tiers.ts';
+import { TRINKETS } from '../game/content/trinkets.ts';
+import { BUILDINGS } from '../game/content/village.ts';
 import { FIELDS, type Field, REGIONS, type Region } from '../game/content/world.ts';
 import { itemGuard, itemPower } from '../game/derive.ts';
 import type { GameEvent } from '../game/events.ts';
 import type { Task } from '../game/state.ts';
 import type { SpriteName } from '../scene/atlas.ts';
-import { abilitySprite, curioSprite, itemSprite, itemTier, sprite } from '../scene/look.ts';
+import { abilitySprite, curioSprite, itemSprite, sprite, toolSprite } from '../scene/look.ts';
 
 export const region = (i: number): Region => REGIONS[i] as Region;
 export const field = (i: number): Field => FIELDS[i] as Field;
+/** What a room of the picture is called. */
+export function roomName(room: string): string {
+  const [kind, n] = room.split('-') as [string, string];
+  const i = Number(n) - 1;
+  return kind === 'field' ? field(i).name : kind === 'hall' ? region(i).dungeon.name : `Working ground, ${region(i).name}`;
+}
+export const needWords = ({ skill, level }: { skill: SkillId; level: number }): string => `Needs ${SKILLS[skill].name} ${level}`;
 
 export function itemName(item: Item): string {
   if (item.unique) return UNIQUES[item.unique]?.name ?? '';
   const [first, second] = STAT_IDS.filter((id) => item.stats[id]).sort(
     (a, b) => (item.stats[b] as number) / STATS[b].roll - (item.stats[a] as number) / STATS[a].roll,
   );
-  const base = `${METAL_NAMES[itemTier(item.level) - 1]} ${KIND[item.kind].name}`;
+  const base = `${METAL_NAMES[item.tier]} ${KIND[item.kind].name}`;
   return `${first ? `${STATS[first].prefix} ` : ''}${base}${second ? ` ${STATS[second].suffix}` : ''}`;
 }
 
 /** The lines of an item card, most important first. */
-export function itemLines(item: Item): { text: string; kind: 'base' | 'stat' | 'perk' | 'quote' }[] {
-  const { slot, swing } = KIND[item.kind];
+export function itemLines(item: Item): { text: string; kind: 'base' | 'stat' | 'enchant' | 'perk' | 'quote' }[] {
+  const { slot, swing, trait, innate } = KIND[item.kind];
   const lines: ReturnType<typeof itemLines> = [];
   if (slot === 'weapon') lines.push({ text: `${short(itemPower(item), 1)} damage, one blow every ${swing}s`, kind: 'base' });
   else if (itemGuard(item)) lines.push({ text: `${short(itemGuard(item), 1)} guard`, kind: 'base' });
+  const small = innate
+    ? STAT_IDS.filter((id) => innate[id]).map(
+        (id) => `${(innate[id] as number) > 0 ? '+' : ''}${percent(innate[id] as number)} ${STATS[id].text}`,
+      )
+    : [];
+  if (trait || small.length) lines.push({ text: [trait, ...small].filter(Boolean).join(', '), kind: 'base' });
   for (const id of STAT_IDS)
     if (item.stats[id]) lines.push({ text: `+${percent(item.stats[id] as number, 1)} ${STATS[id].text}`, kind: 'stat' });
+  if (item.enchant) {
+    const { name, per, text } = ENCHANTS[item.enchant.id];
+    lines.push({ text: `${name} ${ROMAN[item.enchant.rank]}: ${percent(per * item.enchant.rank, 1)} ${text}`, kind: 'enchant' });
+  }
   if (item.unique) {
     const unique = UNIQUES[item.unique];
     if (unique) lines.push({ text: PERKS[unique.perk], kind: 'perk' }, { text: unique.text, kind: 'quote' });
@@ -39,12 +61,12 @@ export function itemLines(item: Item): { text: string; kind: 'base' | 'stat' | '
   return lines;
 }
 
-export const rarityOf = (item: Item): string => `${RARITIES[item.rarity]} ${KIND[item.kind].name.toLowerCase()}, level ${item.level}`;
+export const rarityOf = (item: Item): string => `${RARITIES[item.rarity]} ${KIND[item.kind].name.toLowerCase()}`;
 
 export function rewardWords({ gold, materials, gear, bottle }: Reward): string {
   const parts = gold ? [`${short(gold)} gold`] : [];
-  for (const [id, n] of Object.entries(materials ?? {})) parts.push(`${n} ${materialName(id)}`);
-  if (gear) parts.push('a piece of gear');
+  for (const [id, n] of Object.entries(materials ?? {})) parts.push(`${n} ${materialName(id, n).toLowerCase()}`);
+  if (gear !== undefined) parts.push('a piece of gear');
   if (bottle) parts.push('a bottled fairy');
   return parts.join(', ');
 }
@@ -54,10 +76,18 @@ export function taskWords(task: Task): { title: string; icon: SpriteName } {
   if (task.kind === 'dungeon') return { title: region(task.region).dungeon.name, icon: 'key' };
   if (task.kind === 'forge')
     return { title: `Forging: ${METAL_NAMES[task.tier]} ${KIND[task.item].name}`, icon: sprite(`${task.item}-${task.tier + 1}`) };
-  const makes = { wood: 'log', mine: 'ore', fish: 'fish', smelt: 'bar', cook: 'meal' }[task.job];
-  const verb = { wood: 'Felling', mine: 'Mining', fish: 'Fishing for', smelt: 'Smelting', cook: 'Cooking' }[task.job];
-  const id = `${makes}-${task.tier + 1}`;
-  return { title: `${verb} ${materialName(id).toLowerCase()}${makes === 'bar' ? 's' : ''}`, icon: sprite(id) };
+  if (task.job === 'tend') return { title: 'Tending the field', icon: 'skill-farm' };
+  const verb = {
+    wood: 'Felling',
+    mine: 'Mining',
+    fish: 'Fishing for',
+    rune: 'Drawing',
+    smelt: 'Smelting',
+    cook: 'Cooking',
+    brew: 'Brewing',
+  }[task.job];
+  const id = materialId(JOBS[task.job].makes, task.tier);
+  return { title: `${verb} ${materialName(id, 2).toLowerCase()}`, icon: sprite(id) };
 }
 
 export interface Line {
@@ -74,12 +104,24 @@ export interface Banner {
   readonly grand?: boolean;
 }
 
+/** What a new level is good for, if it opens something. */
+function opensAt(skill: SkillId, level: number): string | null {
+  const talent = TALENT_IDS.find((t) => TALENTS[t].skill === skill && TALENTS[t].level === level);
+  if (talent) return `${TALENTS[talent].name}: ${TALENTS[talent].text.toLowerCase()}`;
+  const tier = (TIER_LEVEL as readonly number[]).indexOf(level);
+  if (tier < 1) return null;
+  if (skill === 'attack') return `You can wield ${METAL_NAMES[tier]?.toLowerCase()} weapons`;
+  if (skill === 'defence') return `You can wear ${METAL_NAMES[tier]?.toLowerCase()} armour`;
+  const job = (Object.keys(JOBS) as (keyof typeof JOBS)[]).find((j) => JOBS[j].skill === skill);
+  return job ? `${materialName(materialId(JOBS[job].makes, tier), 2)} are no longer beyond you` : null;
+}
+
 /** Puts an event into words: a line for the log, a banner for the great moments, both, or neither. */
 export function tell(e: GameEvent): { line?: Line; banner?: Banner } {
   switch (e.type) {
     case 'item': {
       const line: Line = {
-        text: e.melted ? `Melted down: ${itemName(e.item)}` : itemName(e.item),
+        text: e.melted ? `Salvaged: ${itemName(e.item)}` : itemName(e.item),
         icon: itemSprite(e.item),
         tone: `r${e.item.rarity}`,
       };
@@ -94,15 +136,24 @@ export function tell(e: GameEvent): { line?: Line; banner?: Banner } {
       return { line: { text: materialName(e.id), icon: sprite(e.id) } };
     case 'burnt':
       return { line: { text: `You burn the ${materialName(e.id).toLowerCase()}.`, tone: 'bad' } };
-    case 'level':
+    case 'level': {
+      const opens = opensAt(e.skill, e.level);
+      const face = sprite(SKILLS[e.skill].icon);
       return {
-        line: { text: `${SKILLS[e.skill].name} is now level ${e.level}.`, icon: sprite(SKILLS[e.skill].icon), tone: 'good' },
-        banner: {
-          title: `${SKILLS[e.skill].name} ${e.level}`,
-          text: e.level === 99 ? 'There is nothing left to teach you.' : SKILLS[e.skill].gives,
-          icon: sprite(SKILLS[e.skill].icon),
-        },
+        line: { text: `${SKILLS[e.skill].name} is now level ${e.level}.${opens ? ` ${opens}.` : ''}`, icon: face, tone: 'good' },
+        // Most levels are a line in the log; those that open something are an occasion.
+        ...(opens || e.level === 99 || e.level <= 3
+          ? {
+              banner: {
+                title: `${SKILLS[e.skill].name} ${e.level}`,
+                text: e.level === 99 ? 'There is nothing left to teach you.' : (opens ?? SKILLS[e.skill].gives),
+                icon: face,
+                grand: opens !== null,
+              },
+            }
+          : {}),
       };
+    }
     case 'opened':
       return {
         line: { text: `The way to ${field(e.field).name} is open.`, icon: 'map', tone: 'good' },
@@ -126,7 +177,7 @@ export function tell(e: GameEvent): { line?: Line; banner?: Banner } {
       const { boss } = region(e.region).dungeon;
       const next = REGIONS[e.region + 1];
       return {
-        line: { text: `The ${boss.bell} rings again. The village earns half as much more.`, icon: 'bell', tone: 'gold' },
+        line: { text: `The ${boss.bell} rings again. The village can grow again.`, icon: 'bell', tone: 'gold' },
         banner: {
           title: `The ${boss.bell}`,
           text: next ? `A new heart, and the road to ${next.name}` : 'All five bells are ringing. Take your time.',
@@ -157,7 +208,7 @@ export function tell(e: GameEvent): { line?: Line; banner?: Banner } {
           }
         : {};
     }
-    case 'secret':
+    case 'spot':
       return e.gives === 'bottle'
         ? {
             line: { text: 'A bottle, with someone in it.', icon: 'bottle', tone: 'good' },
@@ -166,6 +217,89 @@ export function tell(e: GameEvent): { line?: Line; banner?: Banner } {
         : e.gives === 'cache'
           ? { line: { text: 'Someone hid their best things here.', icon: 'question', tone: 'good' } }
           : {};
+    case 'song': {
+      const { name, text, notes } = SONGS[e.id];
+      return e.learnt
+        ? {
+            line: { text: `You learn ${name}: ${[...notes].join(' ')}.`, icon: 'pipe', tone: 'r4' },
+            banner: { title: name, text, icon: 'pipe', grand: true },
+          }
+        : { line: { text: `${name}. ${text}.`, icon: 'pipe', tone: 'gold' } };
+    }
+    case 'deed': {
+      const { name, text } = DEEDS[e.id];
+      return {
+        line: { text: `Secret deed, ${name}. ${text}`, icon: 'star', tone: 'r4' },
+        banner: { title: name, text, icon: 'star', grand: true },
+      };
+    }
+    case 'map':
+      return {
+        line: { text: 'A treasure map! It is in your journal, under Secrets.', icon: 'map', tone: 'r3' },
+        banner: { title: 'A Treasure Map', text: `Somewhere in ${region(Math.floor(e.field / 3)).name}`, icon: 'map', grand: true },
+      };
+    case 'dug':
+      return {
+        line: { text: 'X marked the spot after all.', icon: 'xmark', tone: 'r4' },
+        banner: { title: 'Buried Treasure', text: 'Somebody will be furious', icon: 'xmark', grand: true },
+      };
+    case 'trinket': {
+      const t = TRINKETS[e.id];
+      return t
+        ? { line: { text: e.first ? `${t.name}. ${t.text}` : t.name, icon: sprite(`trinket-${e.id}`), tone: e.first ? 'r2' : 'r0' } }
+        : {};
+    }
+    case 'met': {
+      if (!e.elite) return {};
+      const { elite, monster } = field(e.field);
+      return {
+        line: { text: `${elite.name} is here!`, icon: 'crown', tone: 'r4' },
+        banner: { title: elite.name, text: elite.title, icon: sprite(`elite-${monster.id}`), grand: true },
+      };
+    }
+    case 'slain':
+      return e.elite
+        ? { line: { text: `${field(e.field).elite.name} has had enough. ${short(e.gold)} gold.`, icon: 'crown', tone: 'gold' } }
+        : {};
+    case 'shrugged':
+      return { line: { text: 'You fall over, think better of it, and stand up.', tone: 'good' } };
+    case 'harvest':
+      return {
+        line: {
+          text: e.giant ? `A giant! ${materialName(materialId('crop', e.tier))}` : materialName(materialId('crop', e.tier)),
+          icon: sprite(materialId('crop', e.tier)),
+          ...(e.giant ? { tone: 'r4' as const } : {}),
+        },
+      };
+    case 'built': {
+      const b = BUILDINGS.find((x) => x.id === e.id);
+      const part = e.level % 10 === 0 ? b?.parts[e.level / 10 - 1] : undefined;
+      return b
+        ? {
+            line: { text: e.level === 1 ? `${b.name}: built.` : `${b.name} is now level ${e.level}.`, icon: 'house', tone: 'good' },
+            ...(e.level === 1 || part
+              ? { banner: { title: part ?? b.name, text: part ? `${b.name}, level ${e.level}` : b.text, icon: sprite(b.id) } }
+              : {}),
+          }
+        : {};
+    }
+    case 'tool':
+      return {
+        line: { text: `${METAL_NAMES[e.tier]} ${TOOLS[e.id].name}. ${TOOLS[e.id].text}.`, icon: toolSprite(e.id, e.tier), tone: 'good' },
+        banner: { title: `${METAL_NAMES[e.tier]} ${TOOLS[e.id].name}`, text: TOOLS[e.id].text, icon: toolSprite(e.id, e.tier) },
+      };
+    case 'enchanted':
+      return {
+        line: {
+          text: `${ENCHANTS[e.id].name} ${ROMAN[e.rank]} settles into your ${KIND[e.item.kind].name.toLowerCase()}.`,
+          icon: sprite(ENCHANTS[e.id].icon),
+          tone: 'r3',
+        },
+      };
+    case 'drunk':
+      return {
+        line: { text: `You drink some ${materialName(materialId('potion', e.tier))}.`, icon: sprite(materialId('potion', e.tier)) },
+      };
     case 'heartpiece':
       return {
         line: { text: `A heart piece, ${((e.pieces - 1) % 4) + 1} of 4.`, icon: 'piece', tone: 'r4' },
@@ -179,9 +313,9 @@ export function tell(e: GameEvent): { line?: Line; banner?: Banner } {
     case 'caught': {
       const gifts = {
         purse: `The wisp leaves ${short(e.gold)} gold.`,
-        hurry: 'Tailwind: everything goes twice as fast for 45s.',
-        fortune: 'Market day: the village earns seven times as much for 50s.',
-        bounty: 'Clear head: double experience and gold from foes for 90s.',
+        hurry: 'Tailwind: everything goes much faster for a while.',
+        fortune: 'Market day: the village earns three times as much for a while.',
+        bounty: 'Clear head: double experience and gold from foes for a while.',
         fairy: 'It fits neatly into your empty bottle.',
       };
       return { line: { text: gifts[e.gift], icon: 'star', tone: 'gold' } };
@@ -201,7 +335,14 @@ export function tell(e: GameEvent): { line?: Line; banner?: Banner } {
         banner: { title: 'Lantern Festival', text: `${e.lanterns} new lanterns on the water`, icon: 'lantern', grand: true },
       };
     case 'down':
-      return { line: { text: 'You fall over. Someone carries you to the shade.', tone: 'bad' } };
+      return {
+        line: {
+          text: e.elite
+            ? 'You fall over. The one with the name wanders off, whistling.'
+            : 'You fall over. Someone carries you to the shade.',
+          tone: 'bad',
+        },
+      };
     case 'ranout':
       return {
         line: { text: `You are out of ${e.what.toLowerCase()}. Back outside.`, tone: 'bad' },

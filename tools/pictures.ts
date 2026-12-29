@@ -6,19 +6,28 @@ import type { Game } from '../src/game/game.ts';
 
 declare const game: Game;
 const PICTURES = [
-  { name: 'road', save: traveller(1, 34), tab: 'World', task: { kind: 'field', field: 4 }, step: 0, wait: 2600, size: [1180, 820] },
-  { name: 'guardian', save: traveller(1, 34), tab: 'Hero', task: { kind: 'dungeon', region: 1 }, step: 8, wait: 4600, size: [1180, 820] },
-  { name: 'village', save: traveller(3, 62), tab: 'Village', task: { kind: 'field', field: 9 }, step: 0, wait: 6000, size: [1180, 820] },
+  { name: 'road', save: traveller(2, 40), tab: 'Map', task: { kind: 'field', field: 4 }, step: 0, wait: 2600, size: [1180, 820] },
   {
-    name: 'work',
-    save: traveller(2, 48),
-    tab: 'Work',
-    task: { kind: 'job', job: 'fish', tier: 1 },
+    name: 'guardian',
+    save: traveller(1, 27),
+    tab: 'Inventory',
+    task: { kind: 'dungeon', region: 1 },
+    step: 8,
+    wait: 4600,
+    size: [1180, 820],
+  },
+  { name: 'village', save: traveller(3, 58), tab: 'Village', task: { kind: 'field', field: 9 }, step: 0, wait: 6000, size: [1180, 820] },
+  {
+    name: 'skills',
+    save: traveller(2, 42),
+    tab: 'Skills',
+    task: { kind: 'job', job: 'fish', tier: 4 },
     step: 0,
     wait: 4600,
     size: [1180, 820],
   },
-  { name: 'mini', save: traveller(4, 80), tab: '', task: { kind: 'field', field: 12 }, step: 0, wait: 2600, size: [488, 446] },
+  { name: 'elite', save: traveller(2, 40), tab: 'Journal', task: { kind: 'field', field: 5 }, step: -1, wait: 4200, size: [1180, 820] },
+  { name: 'mini', save: traveller(4, 78), tab: '', task: { kind: 'field', field: 12 }, step: 0, wait: 2600, size: [488, 446] },
 ] as const;
 
 mkdirSync('docs', { recursive: true });
@@ -31,14 +40,16 @@ const take = async (some: readonly (typeof PICTURES)[number][]): Promise<void> =
     await page.goto(`${site.url}play/icon.svg`);
     await page.evaluate((save) => {
       localStorage.clear();
-      localStorage.setItem('dawdlemere-save', save);
+      localStorage.setItem('dawdlemere-save-2', save);
     }, JSON.stringify(p.save));
     await page.goto(`${site.url}play/?test`);
     await page.waitForSelector('.stage');
     await page.evaluate(
       (task, step) => {
+        // A step of -1 asks for an elite.
+        game.state.lured = step < 0;
         game.setTask(task);
-        game.state.act.step = step;
+        game.state.act.step = Math.max(0, step);
       },
       p.task,
       p.step,

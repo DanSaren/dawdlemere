@@ -52,10 +52,6 @@ export class Atlas {
     this.source = source;
   }
 
-  static async load(): Promise<Atlas> {
-    return new Atlas(await loadImage(atlasUrl));
-  }
-
   draw(
     pen: CanvasRenderingContext2D,
     name: SpriteName,
@@ -138,4 +134,15 @@ export class Atlas {
     pen.putImageData(pixels, 0, 0);
     return { source: pen.canvas, boxes };
   }
+}
+
+let shared: Atlas | null = null;
+/** One atlas for the picture and the page alike. */
+export function shareAtlas(source: HTMLImageElement): Atlas {
+  shared = new Atlas(source);
+  return shared;
+}
+export function sheetAtlas(): Atlas {
+  if (!shared) throw new Error('The atlas is not loaded yet');
+  return shared;
 }

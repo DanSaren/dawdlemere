@@ -12,6 +12,7 @@ import { paintRoom, type Spots } from './rooms/paint.ts';
 import { frames, GLYPHS } from './sprites/glyphs.ts';
 import { sprites } from './sprites/index.ts';
 import { Surface } from './surface.ts';
+import { CLOUDS, MAP_H, MAP_W, NAMES, PLACES, paintWorld } from './world.ts';
 
 const ASSETS = new URL('../../src/assets/', import.meta.url);
 type Entry = { name: string; frames: Surface[] };
@@ -71,6 +72,10 @@ const lines = Object.entries(places).map(([name, spots]) => `  ${JSON.stringify(
 writeFileSync(new URL('rooms.json', ASSETS), `{\n${lines.join(',\n')}\n}\n`);
 console.log(`${pictures.length} rooms`);
 
+const world = paintWorld();
+writeFileSync(new URL('world.png', ASSETS), encodePng(world.w, world.h, world.data));
+writeFileSync(new URL('world.json', ASSETS), `${JSON.stringify({ size: [MAP_W, MAP_H], places: PLACES, clouds: CLOUDS, names: NAMES })}\n`);
+
 const PUBLIC = new URL('../../public/', import.meta.url);
 const face = appIcon();
 writeFileSync(new URL('icon.svg', PUBLIC), toSvg(face));
@@ -87,6 +92,18 @@ const [mode, out, filter = ''] = process.argv.slice(2);
 if (mode === 'sheet' && out) {
   const some = entries.filter((e) => new RegExp(filter).test(e.name));
   const big = enlarge(pack(some, 200).atlas, 5);
+  writeFileSync(out, encodePng(big.w, big.h, big.data));
+}
+if (mode === 'world' && out) {
+  const all = new Surface(MAP_W, MAP_H).stamp(world, 0, 0);
+  for (const [name, [x, y]] of Object.entries(PLACES)) {
+    const node =
+      sprites[`node-${{ fiel: 'field', hall: 'dungeon', work: 'work', vill: 'village', farm: 'farm' }[name.slice(0, 4)] ?? ''}`] ??
+      sprites['node-forge'];
+    const mark = name === 'workshop' ? (sprites['node-forge'] as Surface) : (node as Surface);
+    all.stamp(mark, Math.round(x - mark.w / 2), Math.round(y - mark.h / 2));
+  }
+  const big = enlarge(all, 4);
   writeFileSync(out, encodePng(big.w, big.h, big.data));
 }
 if (mode === 'rooms' && out) {

@@ -92,7 +92,7 @@ export const settingsPanel: PanelBuilder = (ui) => {
     heading('Picture'),
     check('Calm picture', 'Fewer frames and no shaking, for old machines and tired eyes', 'calm'),
     heading('Your save'),
-    note('The game saves itself. Copy the save to move it to another computer.'),
+    note('The game saves itself. While it is closed, the world waits for you. Copy the save to move it to another computer.'),
     area,
     el('div', 'buttons', copy, load, wipe),
     heading('About'),

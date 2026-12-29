@@ -24,6 +24,11 @@
   --r2: #74bdf5;
   --r3: #cf9bf2;
   --r4: #f7a94a;
+  --sepia: #43282a;
+  --l0: #f7a94a;
+  --l1: #f3cd4c;
+  --l2: #9bcf60;
+  --l3: #8b8791;
 }
 
 * {
@@ -153,7 +158,7 @@ button.wide {
 button.go {
   min-width: 68px;
 }
-button.on:not(.slot, .skill) {
+button.on:not(.slot, .skill, .mark, .bed) {
   border-image-source: url("../assets/frames/inset.png");
   color: var(--gold);
 }
