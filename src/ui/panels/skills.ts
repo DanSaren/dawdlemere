@@ -332,7 +332,7 @@ function farmPage(ui: Ui, live: Live): HTMLElement[] {
           const patch = state.patches[i];
           if (i >= game.derived.patches) return icon('lock');
           if (!patch || patch.crop < 0) return el('small', '', 'Bare');
-          const face = icon(sprite(patch.grown >= 1 ? `crop-${patch.crop + 1}` : 'grow-2'), patch.giant && patch.grown >= 1 ? 3 : 2);
+          const face = icon(sprite(patch.grown >= 1 ? `crop-${patch.crop + 1}` : 'grow-2'), patch.giant && patch.grown >= 1 ? 4 : 2);
           return patch.grown >= 1 ? face : [face, icon(sprite(`crop-${patch.crop + 1}`), 1)];
         },
         'part',
@@ -689,7 +689,7 @@ export const skillsPanel: PanelBuilder = (ui, live) => {
       const level = (): number => game.derived.levels[id];
       const head = paper(
         'skill-head',
-        dark(icon(sprite(SKILLS[id].icon), 3), false),
+        dark(icon(sprite(SKILLS[id].icon), 4), false),
         el(
           'div',
           'grow',

@@ -36,13 +36,14 @@
   min-height: 64px;
   padding: 0 2px;
   border: 8px solid transparent;
-  border-image: url("../assets/frames/card.png") 8 fill;
+  border-image: url("../assets/frames/card.png") 8 fill repeat;
 }
 .row.closed {
   color: var(--faint);
 }
 .row.here {
   border-image-source: url("../assets/frames/button-off.png");
+  border-image-repeat: stretch;
 }
 .row .plate {
   align-self: center;
@@ -125,7 +126,7 @@ button .cost {
   position: relative;
   padding: 4px 6px 6px;
   border: 8px solid transparent;
-  border-image: url("../assets/frames/paper.png") 8 fill;
+  border-image: url("../assets/frames/paper.png") 8 fill repeat;
   color: var(--sepia);
 }
 .paper > * + * {
@@ -340,6 +341,7 @@ button .cost {
 }
 .tile.looked {
   border-image-source: url("../assets/frames/card.png");
+  border-image-repeat: repeat;
 }
 .tile.locked .icon,
 .slot.locked .icon {
@@ -638,12 +640,15 @@ button.mark {
   justify-items: center;
   padding: 0;
   border-image-source: url("../assets/frames/inset.png");
+  border-image-repeat: repeat;
 }
 .skill:hover {
   border-image-source: url("../assets/frames/card.png");
+  border-image-repeat: repeat;
 }
 .skill.on {
   border-image-source: url("../assets/frames/card.png");
+  border-image-repeat: repeat;
   outline: 2px solid var(--gold);
   outline-offset: -2px;
 }
@@ -742,6 +747,7 @@ button.bed {
   height: 84px;
   padding: 0 0 2px;
   border-image-source: url("../assets/frames/button-off.png");
+  border-image-repeat: stretch;
 }
 .bed > .part {
   display: flex;
@@ -846,7 +852,7 @@ button.bed {
   align-items: center;
   padding: 6px 0 4px;
   border: 8px solid transparent;
-  border-image: url("../assets/frames/inset.png") 8 fill;
+  border-image: url("../assets/frames/inset.png") 8 fill repeat;
 }
 .stars {
   display: flex;

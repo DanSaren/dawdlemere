@@ -1,5 +1,5 @@
 import { short } from '../core/format.ts';
-import type { Atlas, SpriteName } from './atlas.ts';
+import { type Atlas, type SpriteName, snap } from './atlas.ts';
 
 type Colour = 'white' | 'gold' | 'red' | 'green';
 interface Effect {
@@ -80,7 +80,7 @@ export class Effects {
     const bits = Array.from({ length: n }, () => [(Math.random() - 0.5) * 34, -14 - Math.random() * 18] as const);
     this.add(0.4, (pen, t) => {
       pen.fillStyle = colour;
-      for (const [vx, vy] of bits) pen.fillRect(Math.round(x + vx * t), Math.round(y + vy * t + 44 * t * t), 2, 1);
+      for (const [vx, vy] of bits) pen.fillRect(snap(x + vx * t), snap(y + vy * t + 44 * t * t), 1.5, 1);
     });
   }
 
@@ -89,7 +89,7 @@ export class Effects {
       pen.strokeStyle = colour;
       pen.globalAlpha = 1 - t;
       pen.beginPath();
-      pen.ellipse(Math.round(x), Math.round(y), 4 + size * t, (4 + size * t) * 0.7, 0, 0, Math.PI * 2);
+      pen.ellipse(snap(x), snap(y), 4 + size * t, (4 + size * t) * 0.7, 0, 0, Math.PI * 2);
       pen.stroke();
       pen.globalAlpha = 1;
     });

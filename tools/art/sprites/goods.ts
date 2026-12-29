@@ -1,5 +1,6 @@
 import { type Colour, INK, mix, R, type Ramp, WHITE } from '../palette.ts';
 import { icon, type Surface, sprite } from '../surface.ts';
+import { fur, rock } from '../texture.ts';
 
 const flat = (c: Colour): Ramp => [c, c, c, c, c];
 const HIDES: readonly Ramp[] = [R.cream, R.wood, R.pink, R.bark, R.stone, R.slate, R.teal, R.moss, R.ice, R.night];
@@ -161,6 +162,7 @@ const stuffs = (): Record<string, Surface> => {
             ],
             h,
           )
+          .shade(h, fur(i + 2, 0.3))
           .line(8, 5, 8, 11, h[3])
           .set(6, 6, h[1])
           .set(10, 8, h[1])
@@ -179,18 +181,20 @@ const stuffs = (): Record<string, Surface> => {
   RUNES.forEach((r, i) => {
     out[`rune-${i + 1}`] = icon((s) => {
       s.part((p) =>
-        p.poly(
-          [
-            [4, 1],
-            [11, 1],
-            [14, 6],
-            [13, 13],
-            [9, 15],
-            [4, 14],
-            [2, 9],
-          ],
-          i > 4 ? R.slate : R.stone,
-        ),
+        p
+          .poly(
+            [
+              [4, 1],
+              [11, 1],
+              [14, 6],
+              [13, 13],
+              [9, 15],
+              [4, 14],
+              [2, 9],
+            ],
+            i > 4 ? R.slate : R.stone,
+          )
+          .shade([R.stone, R.slate], rock(i + 3)),
       );
       (MARKS[i % 5] as string).split('|').forEach((row, y) => [...row].forEach((c, x) => c === '#' && s.set(5 + x, 5 + y, r[3])));
       s.set(7, 5, r[4]).set(5 + (i % 3), 4, r[4]);
@@ -553,10 +557,9 @@ const trinkets: Record<string, Draw> = {
       .line(2, 14, 11, 3, R.night[4])
       .set(1, 15, R.gold[3]),
   teacup: (s) => {
-    s.part((p) => p.ball(8, 6, 6.4, 7, R.cream).fill((_, y) => (y < 5 ? undefined : undefined)));
-    s.fill((x, y) => (y < 5 && s.get(x, y) ? undefined : undefined));
+    s.part((p) => p.ball(8, 6, 6.4, 7, R.cream));
     s.rect(2, 4, 12, 2, R.wood[2]).rect(1, 3, 14, 1, R.cream[4]).rect(5, 9, 6, 1, R.blue[2]).rect(4, 13, 8, 1, R.cream[1]);
-    for (let y = 0; y < 3; y++) for (let x = 0; x < 16; x++) s.data[y * 16 + x] = 0;
+    s.clear(0, 0, 16, 3);
   },
   marble: (s) => void s.ball(8, 8, 6, 6, R.red).line(5, 11, 11, 6, R.gold[3]).line(6, 12, 12, 8, R.copper[3]).rect(5, 4, 2, 2, WHITE),
   soap: (s) =>

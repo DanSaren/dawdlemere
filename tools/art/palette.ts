@@ -45,6 +45,8 @@ export const R = {
 /** Metals of the ten tiers, in order. Gear, tools, ores and bars take their colours from here. */
 export const METALS: readonly Ramp[] = [R.copper, R.pewter, R.iron, R.mint, R.blue, R.red, R.teal, R.moon, R.gold, R.star];
 
+// ---- Between the five colours of a ramp lie four more, so that a curve can turn from light to shade in small steps
+
 const channels = (c: Colour): [number, number, number] => [c >>> 24, (c >>> 16) & 255, (c >>> 8) & 255];
 
 export function mix(a: Colour, b: Colour, t: number): Colour {
@@ -55,3 +57,84 @@ export function mix(a: Colour, b: Colour, t: number): Colour {
 }
 
 export const alpha = (c: Colour, a: number): Colour => ((c & 0xffffff00) | Math.round(a * 255)) >>> 0;
+
+// Colours are blended the way the eye sees them, or the steps in between would turn grey.
+type Lab = [number, number, number];
+const toLab = (c: Colour): Lab => {
+  const [r, g, b] = channels(c).map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)) as Lab;
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
+};
+const fromLab = ([L, a, b]: Lab): Colour => {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const out = [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ].map((v) => {
+    const c = Math.max(0, Math.min(1, v));
+    return Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055));
+  }) as Lab;
+  return ((out[0] << 24) | (out[1] << 16) | (out[2] << 8) | 255) >>> 0;
+};
+/** A blend that keeps its colour: a little richer in the middle than a straight mix. */
+export function blend(a: Colour, b: Colour, t: number): Colour {
+  if (a === b) return a;
+  const [p, q] = [toLab(a), toLab(b)];
+  const rich = 1 + 0.12 * Math.sin(t * Math.PI);
+  return fromLab([p[0] + (q[0] - p[0]) * t, (p[1] + (q[1] - p[1]) * t) * rich, (p[2] + (q[2] - p[2]) * t) * rich]);
+}
+
+const nine = new Map<Ramp, Colour[]>();
+/** Violet and yellow have only grey between them, so starmetal goes by way of pale lilac. */
+const STEPS: ReadonlyMap<Ramp, readonly [number, Colour]> = new Map([[R.star, [7, hex('cdbef4')]]]);
+/** All nine tones of a ramp, from outline to highlight. */
+export function tones(ramp: Ramp): Colour[] {
+  let all = nine.get(ramp);
+  if (!all) {
+    all = Array.from({ length: 9 }, (_, i) =>
+      i % 2 ? blend(ramp[(i - 1) / 2] as Colour, ramp[(i + 1) / 2] as Colour, 0.5) : (ramp[i / 2] as Colour),
+    );
+    const step = STEPS.get(ramp);
+    if (step) all[step[0]] = step[1];
+    nine.set(ramp, all);
+  }
+  return all;
+}
+const home = new Map<Colour, readonly [Ramp, number]>();
+const edges = new Map<Ramp, Colour>();
+/** The dark line around a thing: nearly ink, with a memory of the colour inside. */
+function edgeOf(ramp: Ramp): Colour {
+  let edge = edges.get(ramp);
+  if (!edge) {
+    edge = mix(ramp[0], INK, 0.6);
+    edges.set(ramp, edge);
+    if (!home.has(edge)) home.set(edge, [ramp, -1]);
+  }
+  return edge;
+}
+/** The tone at a place between 0 and 4, in half steps. Below that lies only the outline. */
+export const toneAt = (ramp: Ramp, at: number): Colour =>
+  at < 0 ? edgeOf(ramp) : (tones(ramp)[Math.min(8, Math.round(at * 2))] as Colour);
+for (const r of Object.values(R)) tones(r).forEach((c, i) => home.has(c) || home.set(c, [r, i / 2]));
+
+/** Which ramp a colour belongs to, and where on it. A colour from nowhere gets a ramp of its own: violet shade, warm light. */
+export function placeOf(c: Colour): readonly [Ramp, number] {
+  let at = home.get(c);
+  if (!at) {
+    const own: Ramp = [blend(c, INK, 0.74), blend(c, 0x2a2350ff, 0.36), c, blend(c, 0xfff0b8ff, 0.24), blend(c, 0xfffbe6ff, 0.5)];
+    at = [own, 2];
+    home.set(c, at);
+  }
+  return at;
+}
+/** What nothing may shine on: ink and plain white are signs, not surfaces. */
+export const isSign = (c: Colour): boolean => c === INK || c === WHITE;

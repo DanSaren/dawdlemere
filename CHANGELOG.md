@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.1.0
+
+The same world, drawn with four times the pixels. Saves go on where they were.
+
+- Every picture has been redrawn at twice the resolution from its original drawing: people, creatures, guardians, gear,
+  buildings, all thirty-three places and the map.
+- Nine tones to a colour instead of five, light that follows the shape of things, and coloured outlines.
+- Bark, scales, folds, shingles, masonry, leaves, layered banks and rippling water where there used to be flat colour.
+- Wood, brass and parchment for the interface.
+
 ## 2.0.0
 
 A wider world. So much has changed that everybody starts a new journey; companions from the first edition come along,

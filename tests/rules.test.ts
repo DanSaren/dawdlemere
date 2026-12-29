@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { short, span } from '../src/core/format.ts';
 import { random, weighted } from '../src/core/rng.ts';
@@ -27,6 +28,7 @@ import { makeItem, makeUnique, sellTrinkets, stow } from '../src/game/systems/lo
 import { enchant, play, toggleDrink } from '../src/game/systems/magic.ts';
 import { build, buyWish, claimQuest, festivalPrice, holdFestival, nextLevel } from '../src/game/systems/trade.ts';
 import { buyTool, workTime } from '../src/game/systems/work.ts';
+import { importSave } from '../src/platform/save.ts';
 
 const game = (seed = 7): Game => new Game(newState(seed));
 const run = (g: Game, seconds: number): void => {
@@ -99,6 +101,17 @@ test('the same seed always gives the same game, also after a save', () => {
   run(a, 300);
   run(c, 300);
   assert.deepEqual(a.state, c.state);
+});
+
+test('a save from 2.0.0 opens with everything in it, and goes on', () => {
+  const text = readFileSync(new URL('save-2.0.0.txt', import.meta.url), 'utf8');
+  const state = importSave(text);
+  const before = JSON.parse(Buffer.from(text.trim().split(':')[1] as string, 'base64').toString('utf8'));
+  assert.deepEqual(JSON.parse(JSON.stringify(state)), before, 'nothing is lost or changed');
+  const g = new Game(state);
+  assert.ok(g.derived.totalLevel > 400);
+  run(g, 120);
+  assert.ok(g.state.time > before.time + 100);
 });
 
 // ---- Work and what it teaches

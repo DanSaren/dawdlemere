@@ -3,7 +3,7 @@ import { ABILITIES } from '../game/content/abilities.ts';
 import { type Item, KIND } from '../game/content/items.ts';
 import type { ToolId } from '../game/content/materials.ts';
 import type { State } from '../game/state.ts';
-import { type Atlas, boxOf, isSprite, type Look, type SpriteName } from './atlas.ts';
+import { type Atlas, boxOf, isSprite, type Look, type SpriteName, snap } from './atlas.ts';
 
 export const itemSprite = (item: Pick<Item, 'kind' | 'tier'>): SpriteName => sprite(`${item.kind}-${item.tier + 1}`);
 export const toolSprite = (id: ToolId, tier: number): SpriteName => sprite(`tool-${id}-${tier + 1}`);
@@ -73,7 +73,7 @@ export function drawHeld(
   flip: boolean,
 ): void {
   pen.save();
-  pen.translate(Math.round(x), Math.round(y));
+  pen.translate(snap(x), snap(y));
   if (flip) pen.scale(-1, 1);
   pen.rotate(angle);
   atlas.draw(pen, name, 6, 2);

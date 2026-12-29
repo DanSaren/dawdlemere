@@ -10,7 +10,7 @@ import { type Gesture, gesture } from '../game/systems/deeds.ts';
 import { harvest } from '../game/systems/farm.ts';
 import { catchWisp, cut, dig, openSpot } from '../game/systems/finds.ts';
 import { Ambience } from './ambience.ts';
-import type { Atlas, SpriteName } from './atlas.ts';
+import { type Atlas, FINE, halfAgain, type SpriteName, setGrid, snap } from './atlas.ts';
 import { Effects } from './effects.ts';
 import { abilitySprite, drawHeld, Figure, heroColours, heroKey, itemSprite, sprite, toolSprite, type Way } from './look.ts';
 import { ROOM_H, ROOM_W, ROOMS, type Room, roomFor, roomPicture } from './rooms.ts';
@@ -71,6 +71,7 @@ export class Scene {
   /** Called when a building in the village is clicked. */
   visit: (building: string) => void = () => {};
 
+  private readonly canvas: HTMLCanvasElement;
   private readonly pen: CanvasRenderingContext2D;
   private readonly atlas: Atlas;
   private readonly game: Game;
@@ -83,6 +84,7 @@ export class Scene {
   private name = '';
   private room: Room = ROOMS.village as Room;
   private picture: HTMLImageElement | null = null;
+  private enlarged: { of: HTMLImageElement; canvas: HTMLCanvasElement } | null = null;
   private iris = 0;
   private opening = true;
   private wanted = '';
@@ -118,16 +120,35 @@ export class Scene {
   private hens: { x: number; y: number; t: number }[] = [];
 
   constructor(canvas: HTMLCanvasElement, atlas: Atlas, game: Game) {
-    canvas.width = ROOM_W;
-    canvas.height = ROOM_H;
+    this.canvas = canvas;
     this.pen = canvas.getContext('2d', { alpha: false }) as CanvasRenderingContext2D;
-    this.pen.imageSmoothingEnabled = false;
     this.atlas = atlas;
+    this.resize(1);
     this.game = game;
     this.effects = new Effects(atlas);
     this.village = new VillageView(atlas);
     this.figure = new Figure(atlas);
     game.on((e) => this.hear(e));
+  }
+
+  /** Sets how many pixels of the canvas make one of the picture: one, or one and a half. All drawing stays in units. */
+  resize(dots: 1 | 1.5): void {
+    const [w, h] = [ROOM_W * FINE * dots, ROOM_H * FINE * dots];
+    if (this.canvas.width === w && this.canvas.height === h) return;
+    this.canvas.width = w;
+    this.canvas.height = h;
+    this.pen.setTransform(FINE * dots, 0, 0, FINE * dots, 0, 0);
+    this.pen.imageSmoothingEnabled = false;
+    this.atlas.dots = dots;
+    this.enlarged = null;
+    setGrid(FINE * dots);
+  }
+
+  private backdrop(picture: HTMLImageElement): CanvasImageSource {
+    if (this.atlas.dots === 1) return picture;
+    if (this.enlarged?.of !== picture)
+      this.enlarged = { of: picture, canvas: halfAgain(picture, picture.naturalWidth, picture.naturalHeight) };
+    return this.enlarged.canvas;
   }
 
   // ---- What the game reports
@@ -276,7 +297,7 @@ export class Scene {
       pen.strokeStyle = t < 0.5 ? '#fffdf0' : '#fdf2a6';
       pen.lineWidth = 2;
       pen.beginPath();
-      for (const [px, py] of bends) pen.lineTo(Math.round(px), Math.round(py));
+      for (const [px, py] of bends) pen.lineTo(snap(px), snap(py));
       pen.stroke();
       pen.lineWidth = 1;
     });
@@ -304,7 +325,7 @@ export class Scene {
         effects.add(0.16, (pen, t) => {
           pen.fillStyle = t < 0.5 ? '#fffdf0' : '#f3cd4c';
           pen.beginPath();
-          pen.arc(Math.round(x1), Math.round(y1), 11 + t * 7, 0, Math.PI * 2);
+          pen.arc(snap(x1), snap(y1), 11 + t * 7, 0, Math.PI * 2);
           pen.fill();
         });
         effects.after(0.1, () => effects.puff(x1, y1 + 8));
@@ -579,7 +600,7 @@ export class Scene {
     }
     pen.save();
     if (this.shake > 0 && !this.calm) pen.translate(Math.round(Math.sin(this.time * 70) * 2), Math.round(Math.cos(this.time * 55)));
-    pen.drawImage(picture, 0, 0);
+    pen.drawImage(this.backdrop(picture), 0, 0, ROOM_W, ROOM_H);
     this.twinkle();
     const things = this.name === 'village' ? this.village.drawables(pen, room, game.state) : this.cast();
     things.sort((a, b) => a.y - b.y);
@@ -607,17 +628,24 @@ export class Scene {
     pen.fillStyle = '#fffdf0';
     room.glints.forEach(([x, y], i) => {
       const t = (this.time * 0.35 + i * 0.37) % 3;
-      if (t < 0.16) pen.fillRect(x, y, 3, 1);
-      else if (t < 0.3) pen.fillRect(x + 1, y, 2, 1);
+      if (t < 0.12) pen.fillRect(x, y, 3, 0.5);
+      else if (t < 0.22) pen.fillRect(x + 0.5, y, 2, 0.5);
+      else if (t < 0.3) pen.fillRect(x + 1, y, 1, 0.5);
     });
   }
 
   private shadow(x: number, y: number, w: number): void {
     const { pen } = this;
-    pen.fillStyle = 'rgba(28,23,38,.3)';
-    pen.beginPath();
-    pen.ellipse(Math.round(x), Math.round(y) - 1, w, w * 0.32, 0, 0, Math.PI * 2);
-    pen.fill();
+    // Darkest where the feet are.
+    for (const [size, dark] of [
+      [1, 0.18],
+      [0.7, 0.24],
+    ] as const) {
+      pen.fillStyle = `rgba(28,23,38,${dark})`;
+      pen.beginPath();
+      pen.ellipse(snap(x), snap(y) - 1, w * size, w * 0.34 * size, 0, 0, Math.PI * 2);
+      pen.fill();
+    }
   }
 
   /** Everyone and everything on stage, to be sorted by how near they are. */
@@ -705,12 +733,16 @@ export class Scene {
 
   private bar(x: number, y: number, share: number): void {
     const { pen } = this;
+    const [left, top, full] = [snap(x) - 11, snap(y), 20 * Math.max(0, share)];
     pen.fillStyle = '#1c1726';
-    pen.fillRect(Math.round(x) - 11, Math.round(y), 22, 4);
-    pen.fillStyle = '#7a2236';
-    pen.fillRect(Math.round(x) - 10, Math.round(y) + 1, 20, 2);
-    pen.fillStyle = '#e26850';
-    pen.fillRect(Math.round(x) - 10, Math.round(y) + 1, Math.ceil(20 * Math.max(0, share)), 2);
+    pen.fillRect(left + 0.5, top, 21, 4);
+    pen.fillRect(left, top + 0.5, 22, 3);
+    pen.fillStyle = '#5a1a30';
+    pen.fillRect(left + 1, top + 1, 20, 2);
+    pen.fillStyle = '#c8433f';
+    pen.fillRect(left + 1, top + 1, Math.ceil(full * 2) / 2, 2);
+    pen.fillStyle = '#f08a6c';
+    pen.fillRect(left + 1, top + 1, Math.ceil(full * 2) / 2, 0.5);
   }
 
   private drawHero(): void {
@@ -776,7 +808,7 @@ export class Scene {
           const name = ripe ? sprite(`crop-${patch.crop + 1}`) : patch.grown > 0.45 ? 'grow-2' : 'grow-1';
           if (patch.giant && ripe) {
             pen.save();
-            pen.translate(x, Math.round(y - Math.abs(Math.sin(this.time * 2)) * 2));
+            pen.translate(x, snap(y - Math.abs(Math.sin(this.time * 2)) * 2));
             pen.scale(2, 2);
             atlas.draw(pen, name, 0, 0);
             pen.restore();
@@ -803,7 +835,7 @@ export class Scene {
     const [dx, dy] = hero.way === 'left' ? [-1, 0] : hero.way === 'right' ? [1, 0] : [0, 1];
     const bob = Math.sin(this.time * 2.2) > 0.9 ? 1 : 0;
     const [tipX, tipY] = [x + (dx || 0.6) * 13, y - 18];
-    const [endX, endY] = [Math.round(x + (dx || 0.6) * 24), Math.round(y + 4 + dy * 14) + bob];
+    const [endX, endY] = [snap(x + (dx || 0.6) * 24), snap(y + 4 + dy * 14) + bob];
     pen.strokeStyle = '#7a4f37';
     pen.beginPath();
     pen.moveTo(x + dx * 4, y - 7);
@@ -826,7 +858,7 @@ export class Scene {
       const t = (this.time * 0.5 + i / 3) % 1;
       pen.globalAlpha = 0.5 * (1 - t);
       pen.fillStyle = '#fffdf0';
-      pen.fillRect(Math.round(x + Math.sin(t * 5 + i) * 3), Math.round(y - t * 16), 2, 2);
+      pen.fillRect(snap(x + Math.sin(t * 5 + i) * 3), snap(y - t * 16), 1.5, 1.5);
     }
     pen.globalAlpha = 1;
   }

@@ -132,7 +132,7 @@
   max-width: 92%;
   padding: 2px 10px 4px 4px;
   border: 8px solid transparent;
-  border-image: url("../assets/frames/panel.png") 8 fill;
+  border-image: url("../assets/frames/panel.png") 8 fill repeat;
   transform: translateX(-50%);
   pointer-events: none;
 }
@@ -162,7 +162,7 @@
   max-width: 88%;
   padding: 2px 8px 4px;
   border: 8px solid transparent;
-  border-image: url("../assets/frames/panel.png") 8 fill;
+  border-image: url("../assets/frames/panel.png") 8 fill repeat;
   text-align: center;
   transform: translateX(-50%);
   pointer-events: none;
@@ -182,7 +182,7 @@
   max-width: 94%;
   padding: 4px 8px 6px;
   border: 8px solid transparent;
-  border-image: url("../assets/frames/panel.png") 8 fill;
+  border-image: url("../assets/frames/panel.png") 8 fill repeat;
   transform: translateX(-50%);
 }
 .pipe-keys {
@@ -264,7 +264,7 @@
   gap: 6px;
   padding: 2px 4px;
   border: 8px solid transparent;
-  border-image: url("../assets/frames/panel.png") 8 fill;
+  border-image: url("../assets/frames/panel.png") 8 fill repeat;
 }
 .status {
   display: flex;
@@ -317,9 +317,11 @@
   width: 58px;
   padding: 0;
   border-image-source: url("../assets/frames/inset.png");
+  border-image-repeat: repeat;
 }
 .chip-skill:hover {
   border-image-source: url("../assets/frames/card.png");
+  border-image-repeat: repeat;
 }
 .chip-skill .bar {
   grid-column: 1 / -1;
@@ -409,7 +411,7 @@
   overflow: hidden auto;
   padding: 0 4px;
   border: 8px solid transparent;
-  border-image: url("../assets/frames/inset.png") 8 fill;
+  border-image: url("../assets/frames/inset.png") 8 fill repeat;
   font-size: 18px;
   user-select: text;
   -webkit-user-select: text;
@@ -486,10 +488,11 @@
   height: 48px;
   padding: 0;
   border: 8px solid transparent;
-  border-image: url("../assets/frames/inset.png") 8 fill;
+  border-image: url("../assets/frames/inset.png") 8 fill repeat;
 }
 .slot:hover {
   border-image-source: url("../assets/frames/card.png");
+  border-image-repeat: repeat;
 }
 .slot.on {
   outline: 2px solid var(--gold);
@@ -566,7 +569,7 @@
   max-width: 330px;
   padding: 0 4px 2px;
   border: 8px solid transparent;
-  border-image: url("../assets/frames/card.png") 8 fill;
+  border-image: url("../assets/frames/card.png") 8 fill repeat;
   pointer-events: none;
 }
 .line-stat {
@@ -588,7 +591,7 @@ dialog {
   max-height: 92vh;
   padding: 10px 14px;
   border: 8px solid transparent;
-  border-image: url("../assets/frames/panel.png") 8 fill;
+  border-image: url("../assets/frames/panel.png") 8 fill repeat;
   background: none;
   color: var(--text);
 }

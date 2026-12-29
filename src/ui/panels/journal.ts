@@ -185,7 +185,7 @@ function friends(ui: Ui, live: Live): HTMLElement[] {
 function treasureMap(ui: Ui): HTMLElement {
   const { map } = ui.game.state;
   if (!map) return note('No treasure map at the moment. Foes drop them now and then, elites more often.');
-  const [w, h, k] = [84, 58, 3];
+  const [w, h, k] = [126, 88, 2];
   const left = Math.max(0, Math.min(ROOM_W - w, map.x - w / 2));
   const top = Math.max(0, Math.min(ROOM_H - h, map.y - h / 2));
   const cut = el('div', 'treasure', icon('xmark'));

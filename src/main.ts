@@ -4,7 +4,7 @@ import { Game } from './game/game.ts';
 import { newState } from './game/state.ts';
 import { befriend } from './game/systems/finds.ts';
 import { loadSave, veteran } from './platform/save.ts';
-import { loadImage, shareAtlas } from './scene/atlas.ts';
+import { loadImage, openAtlas } from './scene/atlas.ts';
 import { App } from './ui/app.ts';
 import { setSheetSize } from './ui/icon.ts';
 
@@ -15,7 +15,7 @@ try {
   setSheetSize(sheet.width, sheet.height);
   const save = loadSave();
   const game = new Game(save ?? newState(crypto.getRandomValues(new Int32Array(1))[0]));
-  const app = new App(root, game, shareAtlas(sheet));
+  const app = new App(root, game, openAtlas(sheet));
   app.start();
   if (!save) for (const pet of veteran()) befriend(game, pet);
   if (import.meta.env.DEV || new URLSearchParams(location.search).has('test')) Object.assign(window, { game });

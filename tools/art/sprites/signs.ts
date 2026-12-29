@@ -223,7 +223,12 @@ export const newSigns: Record<string, Surface> = {
   }),
   cloud: sprite(50, 28, (s) => {
     s.part((p) =>
-      p.ball(14, 17, 13, 9, R.cream).ball(35, 17, 14, 9.6, R.cream, -0.05).ball(24, 11, 13, 10.5, R.cream).rect(8, 20, 34, 6, R.cream[2]),
+      p
+        .ball(14, 17, 13, 9, R.cream)
+        .ball(35, 17, 14, 9.6, R.cream, -0.05)
+        .ball(24, 11, 13, 10.5, R.cream)
+        .ball(17, 21, 11, 5.5, R.cream, -0.1)
+        .ball(32, 21.5, 12, 5.5, R.cream, -0.14),
     );
   }),
 };

@@ -1,6 +1,8 @@
-import { alpha, type Colour, INK, METALS, mix, R, type Ramp, WHITE } from '../palette.ts';
+import { hash, noise, smooth } from '../noise.ts';
+import { alpha, blend, type Colour, INK, METALS, mix, R, type Ramp, toneAt, WHITE } from '../palette.ts';
 import { goods } from '../sprites/goods.ts';
-import { Surface as Canvas, type Surface, sprite } from '../surface.ts';
+import { Surface as Canvas, FINE, type Surface, sprite } from '../surface.ts';
+import { bark, bricks, dents, foliage, grain, rock } from '../texture.ts';
 import type { Look, RoomMap } from './maps.ts';
 
 const CELL = 16;
@@ -18,49 +20,59 @@ interface Land {
   indoors?: boolean;
 }
 
-// ---- Smooth noise, the same on every machine
-
-export const hash = (x: number, y: number, seed: number): number => {
-  let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 1274126177);
-  h = Math.imul(h ^ (h >>> 13), 1103515245);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-};
-const smooth = (t: number): number => t * t * (3 - 2 * t);
-export function noise(x: number, y: number, scale: number, seed: number): number {
-  const [gx, gy] = [x / scale, y / scale];
-  const [ix, iy] = [Math.floor(gx), Math.floor(gy)];
-  const [fx, fy] = [smooth(gx - ix), smooth(gy - iy)];
-  const at = (a: number, b: number): number => hash(ix + a, iy + b, seed);
-  return (at(0, 0) * (1 - fx) + at(1, 0) * fx) * (1 - fy) + (at(0, 1) * (1 - fx) + at(1, 1) * fx) * fy;
-}
-
 // ---- Trees
 
 const roundTree =
-  (leaf: Ramp, trunk: Ramp, fruit?: Colour) =>
+  (leaf: Ramp, trunk: Ramp, fruit?: Ramp) =>
   (v: number): Surface =>
     sprite(34, 38, (s) => {
       s.part((p) =>
-        p.rect(14, 26, 6, 11, trunk[2]).rect(14, 26, 2, 11, trunk[3]).rect(18, 26, 2, 11, trunk[1]).rect(12, 35, 10, 2, trunk[1]),
+        p
+          .poly(
+            [
+              [14, 24],
+              [20, 24],
+              [20, 34],
+              [23, 37],
+              [11, 37],
+              [14, 34],
+            ],
+            trunk[2],
+          )
+          .rect(14, 25, 2, 10, trunk[3])
+          .rect(18.5, 25, 1.5, 10, trunk[1])
+          .shade(trunk, bark(v)),
       );
       s.part((p) => {
         p.ball(9, 20, 8, 7.5, leaf, -0.18).ball(25, 20, 8, 7.5, leaf, -0.22).ball(17, 23, 10, 7, leaf, -0.2);
         p.ball(17, 12, 12, 11, leaf);
-        // Clumps of leaves, lit from the same side as the whole.
-        for (let i = 0; i < 13; i++) {
-          const [x, y] = [5 + hash(i, v, 5) * 23, 4 + hash(i, v, 6) * 21];
-          const under = p.get(Math.round(x), Math.round(y));
-          const step = leaf.indexOf(under);
-          if (step > 0)
-            p.line(x, y, x + 2, y, leaf[Math.min(4, step + 1)] as Colour).line(
-              x - 1,
-              y + 1,
-              x,
-              y + 1,
-              leaf[Math.max(1, step - 1)] as Colour,
-            );
+        // The crown is many small crowns: each cluster has a lit top and sits in the shade of the next.
+        p.shade(leaf, (x, y) => {
+          let near = 9;
+          let up = 0;
+          for (let i = 0; i < 34; i++) {
+            const [cx, cy] = [2 + hash(i, v, 5) * 30, 2 + hash(i, v, 6) * 27];
+            const d = Math.hypot(x - cx, (y - cy) * 1.15);
+            if (d < near) {
+              near = d;
+              up = y - cy;
+            }
+          }
+          return (near > 3.2 ? -0.7 : up < -1 ? 0.7 : up > 1.3 ? -0.5 : 0) + foliage(v, 2)(x, y) * 0.7;
+        });
+        // A few leaves break the edge.
+        for (let i = 0; i < 16; i++) {
+          const a = hash(i, v, 11) * Math.PI * 2;
+          const [x, y] = [17 + Math.cos(a) * 12.4, 13 + Math.sin(a) * 11.4];
+          if (y < 24) p.rect(Math.round(x * 2) / 2, Math.round(y * 2) / 2, 1, 1, toneAt(leaf, a > Math.PI && a < 5.4 ? 3 : 1.5));
         }
-        if (fruit) for (let i = 0; i < 4; i++) p.rect(Math.round(7 + hash(i, v, 8) * 19), Math.round(8 + hash(i, v, 9) * 15), 2, 2, fruit);
+        if (fruit)
+          for (let i = 0; i < 6; i++) {
+            const [x, y] = [7 + hash(i, v, 8) * 19, 8 + hash(i, v, 9) * 15];
+            p.ball(x, y + 0.6, 1.9, 1.8, [leaf[0], leaf[0], leaf[1], leaf[1], leaf[1]])
+              .ball(x, y, 1.5, 1.5, fruit)
+              .rect(x - 0.7, y - 0.8, 0.5, 0.5, WHITE);
+          }
       });
     });
 
@@ -68,7 +80,7 @@ const pineTree =
   (leaf: Ramp, trunk: Ramp, snow = false) =>
   (v: number): Surface =>
     sprite(30, 42, (s) => {
-      s.part((p) => p.rect(13, 34, 4, 7, trunk[2]).rect(16, 34, 1, 7, trunk[1]));
+      s.part((p) => p.rect(13, 34, 4, 7, trunk[2]).rect(16, 34, 1, 7, trunk[1]).shade(trunk, bark(v)));
       for (const [y, w, h] of [
         [21, 14, 15],
         [11, 11, 14],
@@ -79,18 +91,28 @@ const pineTree =
             [
               [15, y],
               [15 + w, y + h],
-              [15 + w * 0.5, y + h - 2],
+              [15 + w * 0.72, y + h - 1.6],
+              [15 + w * 0.5, y + h + 0.4],
+              [15 + w * 0.25, y + h - 1.4],
               [15, y + h + 1],
-              [15 - w * 0.5, y + h - 2],
+              [15 - w * 0.25, y + h - 1.4],
+              [15 - w * 0.5, y + h + 0.4],
+              [15 - w * 0.72, y + h - 1.6],
               [15 - w, y + h],
             ],
             leaf[2],
           );
           p.fill((x, yy) => {
             if (!p.get(x, yy)) return undefined;
-            const side = (x - 15) / Math.max(1, ((yy - y) / h) * w);
-            if (snow && yy - y < h * 0.45 + ((x * 5 + v) % 3)) return side > 0.35 ? R.ice[2] : R.ice[4];
-            return side > 0.3 ? leaf[1] : side < -0.45 ? leaf[3] : undefined;
+            const down = (yy - y) / h;
+            const side = (x - 15) / Math.max(1, down * w);
+            // Boughs hang away from the trunk, and snow lies where they are level.
+            const bough = Math.sin((yy - y) * 1.5 - Math.abs(x - 15) * 0.9 + hash(v, y, 2) * 5);
+            const edge = 0.42 + Math.sin(x * 1.3 + v + y) * 0.07 + Math.sin(x * 2.9 + y) * 0.05;
+            if (snow && down < edge) return toneAt(R.ice, side > 0.45 ? 2 : side > 0.2 ? 3 : 4);
+            if (snow && down < edge + 0.05) return R.ice[1];
+            if (snow && bough > 0.86 && side < 0.3) return R.ice[3];
+            return toneAt(leaf, (side > 0.3 ? 1.2 : side < -0.35 ? 2.7 : 2) + (bough > 0.45 ? 0.6 : bough < -0.55 ? -0.6 : 0));
           });
         });
     });
@@ -102,14 +124,17 @@ const willow = (v: number): Surface =>
         .line(17, 37, 16, 18, R.bark[2], 4)
         .line(17, 24, 10, 14, R.bark[2], 2)
         .line(19, 22, 26, 13, R.bark[1], 2)
-        .rect(14, 35, 9, 2, R.bark[1]),
+        .rect(14, 35, 9, 2, R.bark[1])
+        .shade(R.bark, bark(v)),
     );
     s.part((p) => {
-      p.ball(18, 11, 14, 9, R.moss);
-      for (let x = 3; x < 34; x += 2) {
-        const drop = 8 + hash(x, v, 2) * 14;
-        const c = x % 4 === 1 ? R.moss[2] : x > 22 ? R.moss[1] : R.moss[3];
-        p.line(x, 11, x, 11 + drop, c);
+      p.ball(18, 11, 14, 9, R.moss).shade(R.moss, foliage(v, 2.2));
+      for (let x = 3; x < 33.5; x += 0.5) {
+        const n = Math.round(x * 2);
+        const drop = 7 + noise(x, v, 2.4, 2) * 11 + hash(n, v, 4) * 4;
+        const at = (x > 24 ? 1.5 : x < 10 ? 2.7 : 2.2) + ([0, 0.6, -0.5, 0.3, -0.9][n % 5] as number);
+        const top = 11 - hash(n, v, 7) * 5;
+        p.rect(x, top, 0.5, 11 + drop - top, toneAt(R.moss, at)).rect(x, 10 + drop, 0.5, 1, toneAt(R.moss, at + 0.8));
       }
     });
   });
@@ -123,7 +148,7 @@ export const LANDS: Record<Look, Land> = {
     water: R.blue,
     rock: R.stone,
     flowers: [R.gold[4], R.pink[3], WHITE],
-    tree: roundTree(R.leaf, R.wood, R.red[2]),
+    tree: roundTree(R.leaf, R.wood, R.red),
     metal: METALS[0] as Ramp,
   },
   forest: {
@@ -220,10 +245,8 @@ export function paintRoom({ look, map }: RoomMap, seed: number): { picture: Surf
   if (land.indoors) paintIndoors(s, land, look, cell, seed);
   else paintOutdoors(s, land, look, cell, seed);
   paintThings(s, land, look, rows, seed);
-  s.data.forEach((_, i) => {
-    const [x, y] = [i % WIDTH, Math.floor(i / WIDTH)];
-    if ((x * 7 + y * 31) % 97 === 0 && field(cell, '~', x, y, seed) > 0.8) spots.glints.push([x, y]);
-  });
+  for (let y = 0; y < HEIGHT; y++)
+    for (let x = 0; x < WIDTH; x++) if ((x * 7 + y * 31) % 97 === 0 && field(cell, '~', x, y, seed) > 0.8) spots.glints.push([x, y]);
   return { picture: s, spots };
 }
 
@@ -258,19 +281,31 @@ function collect(rows: string[], look: Look, cell: (x: number, y: number) => str
   return spots;
 }
 
-/** How much of a kind of ground there is at a pixel: blended between cells, ragged at the edge. */
+/** How much of a kind of ground there is at a point: blended between cells, ragged at the edge. */
 function field(cell: (x: number, y: number) => string, kinds: string, x: number, y: number, seed: number, rag = 0.34): number {
-  const [gx, gy] = [x / CELL - 0.5, y / CELL - 0.5];
+  const [gx, gy] = [(x + 0.5) / CELL - 0.5, (y + 0.5) / CELL - 0.5];
   const [ix, iy] = [Math.floor(gx), Math.floor(gy)];
   const [fx, fy] = [smooth(gx - ix), smooth(gy - iy)];
   const on = (a: number, b: number): number => (kinds.includes(cell(ix + a, iy + b)) ? 1 : 0);
   const v = (on(0, 0) * (1 - fx) + on(1, 0) * fx) * (1 - fy) + (on(0, 1) * (1 - fx) + on(1, 1) * fx) * fy;
-  return v + (noise(x, y, 7, seed + 3) - 0.5) * rag;
+  return v + (noise(x, y, 7, seed + 3) - 0.5) * rag + (noise(x, y, 2.2, seed + 4) - 0.5) * rag * 0.35;
 }
+
+/** A field worked out once for every pixel, with some room around the picture. */
+const MARGIN = 40;
+function chart(read: (x: number, y: number) => number): (px: number, py: number) => number {
+  const [w, h] = [WIDTH * FINE + MARGIN * 2, HEIGHT * FINE + MARGIN * 2];
+  const all = new Float32Array(w * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) all[y * w + x] = read((x - MARGIN + 0.5) / FINE - 0.5, (y - MARGIN + 0.5) / FINE - 0.5);
+  return (px, py) => all[(py + MARGIN) * w + px + MARGIN] as number;
+}
+/** A step on a ladder of colours. */
+const rung = (ladder: readonly Colour[], v: number): Colour => ladder[Math.max(0, Math.min(ladder.length - 1, Math.floor(v)))] as Colour;
 
 function paintOutdoors(s: Surface, land: Land, look: Look, cell: (x: number, y: number) => string, seed: number): void {
   const tones = groundTones(land, look);
-  const pathBase =
+  const earth =
     look === 'meadow'
       ? mix(R.wood[4], R.cream[2], 0.35)
       : look === 'forest'
@@ -288,187 +323,388 @@ function paintOutdoors(s: Surface, land: Land, look: Look, cell: (x: number, y: 
         : look === 'meadow'
           ? [mix(R.blue[2], R.blue[3], 0.35), R.blue[2], R.blue[4]]
           : [mix(R.teal[1], R.teal[2], 0.6), R.teal[1], R.teal[3]];
-  const isWater = (x: number, y: number): boolean => field(cell, '~=', x, y, seed) > 0.5;
-  const isPath = (x: number, y: number): boolean => field(cell, ',', x, y, seed + 9, 0.5) > 0.52;
-  const isHigh = (x: number, y: number): boolean => field(cell, '#', x, y, seed + 17, 0.3) > 0.5;
+  const wet = chart((x, y) => field(cell, '~=', x, y, seed));
+  const worn = chart((x, y) => field(cell, ',', x, y, seed + 9, 0.5));
+  const high = chart((x, y) => field(cell, '#', x, y, seed + 17, 0.3));
+  const isWater = (x: number, y: number): boolean => wet(x, y) > 0.5;
+  const isPath = (x: number, y: number): boolean => worn(x, y) > 0.52;
+  const isHigh = (x: number, y: number): boolean => high(x, y) > 0.5;
+  const u = (p: number): number => (p + 0.5) / FINE - 0.5;
 
-  s.fill((x, y) => {
-    const patch = noise(x, y, 26, seed) * 0.65 + noise(x, y, 9, seed + 1) * 0.35;
-    let c = patch > 0.56 ? tones.patch : tones.base;
+  // ---- Ground: broad patches of light and shade, their edges frayed like grass
+  const lawn = [
+    blend(tones.base, tones.dark, 0.42),
+    blend(tones.base, tones.dark, 0.18),
+    tones.base,
+    blend(tones.base, tones.patch, 0.5),
+    tones.patch,
+    blend(tones.patch, land.ground[4], look === 'snow' ? 0.5 : 0.16),
+  ];
+  const dirt = [blend(earth, INK, 0.2), blend(earth, INK, 0.09), earth, blend(earth, 0xfff0c8ff, 0.16), blend(earth, 0xfff4d8ff, 0.34)];
+  const lie = chart((x, y) => noise(x, y, 26, seed) * 0.62 + noise(x, y, 9, seed + 1) * 0.3 + noise(x, y * 1.5, 2.2, seed + 5) * 0.13);
+  s.dots((x, y) => {
     if (isPath(x, y)) {
-      c = noise(x, y, 5, seed + 4) > 0.66 ? mix(pathBase, WHITE, 0.14) : pathBase;
-      if (!isPath(x, y - 1)) c = mix(pathBase, INK, 0.32);
-      else if (!isPath(x, y + 1) || !isPath(x + 1, y) || !isPath(x - 1, y)) c = mix(pathBase, tones.dark, 0.35);
+      const [ux, uy] = [u(x), u(y)];
+      const v = 2 + (noise(ux, uy * 1.6, 5, seed + 4) - 0.5) * 3.4 + (noise(ux, uy, 1.4, seed + 6) - 0.5) * 1.4 + (worn(x, y) - 0.8) * 1.6;
+      if (!isPath(x, y - 1)) return blend(earth, INK, 0.5);
+      if (!isPath(x, y - 2) || !isPath(x, y - 3)) return blend(earth, INK, 0.3);
+      if (!isPath(x, y + 1) || !isPath(x + 1, y) || !isPath(x - 1, y)) return blend(earth, tones.dark, 0.45);
+      return rung(dirt, v + 0.5);
     }
-    return c;
+    return rung(lawn, (lie(x, y) - 0.36) * 13);
   });
 
-  // Blades of grass, pebbles on the path, all in small clusters.
-  for (let gy = 0; gy < 23; gy++)
-    for (let gx = 0; gx < 34; gx++) {
-      const x = Math.floor(gx * 7 + hash(gx, gy, seed) * 6);
-      const y = Math.floor(gy * 7 + hash(gx, gy, seed + 1) * 6);
+  // ---- Blades of grass, pebbles and small weeds, in loose company
+  const [low, tall, tip] = [
+    blend(tones.base, tones.dark, 0.75),
+    tones.blade,
+    blend(tones.patch, land.ground[4], look === 'snow' ? 0.8 : 0.42),
+  ];
+  for (let gy = 0; gy < 58; gy++)
+    for (let gx = 0; gx < 86; gx++) {
+      const x = Math.floor(gx * 5.6 + hash(gx, gy, seed) * 6);
+      const y = Math.floor(gy * 5.6 + hash(gx, gy, seed + 1) * 6);
       const roll = hash(gx, gy, seed + 2);
+      const crowd = noise(gx, gy, 5, seed + 12);
       if (isPath(x, y)) {
-        if (roll > 0.8) s.rect(x, y, 2, 1, mix(pathBase, INK, 0.25)).set(x, y - 1, mix(pathBase, WHITE, 0.3));
-      } else if (roll > 0.52) {
-        if (look === 'snow') s.line(x, y, x + 2 + Math.floor(roll * 3), y, tones.blade);
-        else if (look === 'marsh' && roll > 0.85)
-          s.rect(x, y, 4, 2, mix(tones.base, R.stone[2], 0.55)).rect(x, y, 4, 1, mix(tones.base, R.stone[3], 0.6));
-        else
-          s.set(x, y, tones.blade)
-            .set(x + 2, y, tones.blade)
-            .set(x + 1, y + 1, tones.blade)
-            .set(x + (roll > 0.75 ? 0 : 2), y - 1, tones.blade);
+        if (roll < 0.9 || !isPath(x + 4, y + 3) || !isPath(x - 1, y - 2)) continue;
+        // A pebble, half sunk.
+        const big = roll > 0.97 ? 1 : 0;
+        for (let i = 0; i < 3 + big; i++) s.dot(x + i, y + 2 + big, blend(earth, INK, 0.42));
+        for (let j = 0; j < 2 + big; j++)
+          for (let i = 0; i < 3 + big; i++) s.dot(x + i, y + j, j ? (dirt[1] as Colour) : (dirt[4] as Colour));
+        s.dot(x + 2 + big, y, dirt[2] as Colour);
+      } else if (look === 'snow') {
+        if (roll > 0.8)
+          for (let i = 0; i < 4 + roll * 6; i++)
+            s.dot(x + i, y + (i > 3 ? 1 : 0), i < 2 ? tones.blade : blend(tones.blade, tones.base, 0.4));
+        else if (roll > 0.77) s.dot(x, y, WHITE).dot(x + 1, y, WHITE);
+      } else if (roll > 0.8 - crowd * 0.5) {
+        // Three blades lean apart; the middle one catches the light.
+        const h = 3 + Math.floor(hash(gx, gy, seed + 8) * 3);
+        for (let j = 0; j < h; j++) {
+          s.dot(x + 2, y - j, j === h - 1 ? tip : tall);
+          if (j < h - 1) s.dot(x + (j > 1 ? 0 : 1), y - j, j === h - 2 ? tall : low);
+          if (j < h - 2) s.dot(x + (j > 0 ? 4 : 3), y - j, j ? tall : low);
+        }
+        if (look === 'marsh' && roll > 0.965)
+          for (let j = 0; j < 3; j++)
+            for (let i = 0; i < 9 - j; i++) s.dot(x + 6 + i, y + j, blend(tones.base, R.stone[j ? 2 : 3], j ? 0.5 : 0.65));
+      } else if (roll < 0.018 && look !== 'hills') {
+        // Clover, no bigger than it should be.
+        for (const [i, j] of [
+          [0, 0],
+          [2, 0],
+          [1, -1],
+          [1, 1],
+        ] as const)
+          s.dot(x + i, y + j, blend(land.ground[3], land.ground[4], 0.35));
+        s.dot(x + 1, y, low);
       }
     }
-
-  // Water: a cut bank above, foam along the edge, slow stripes on the deep.
-  s.fill((x, y) => {
-    if (!isWater(x, y))
-      return isWater(x, y + 1) || isWater(x + 1, y) || isWater(x - 1, y) || isWater(x, y - 1) ? mix(tones.dark, INK, 0.35) : undefined;
-    if (!isWater(x, y - 3)) return look === 'snow' ? R.ice[1] : mix(pathBase, INK, 0.45);
-    if (!isWater(x, y - 4) || !isWater(x - 1, y) || !isWater(x + 1, y) || !isWater(x, y + 1)) return foam;
-    const calm = field(cell, '~=', x, y, seed);
-    const stripe = noise(x, y * 3.2, 11, seed + 6);
-    return calm > 0.92 ? (stripe > 0.72 ? water : deep) : stripe > 0.8 ? mix(water, foam, 0.4) : water;
-  });
-
-  // Cliffs: a lighter top, a tall face with layers, a shadow at the foot.
-  const FACE = 15;
-  const rock = land.rock;
-  s.fill((x, y) => {
-    if (isHigh(x, y)) {
-      const edge = !isHigh(x, y + 1) || !isHigh(x, y + 2);
-      if (edge) return mix(rock[4], tones.patch, 0.35);
-      if (!isHigh(x - 1, y) || !isHigh(x + 1, y) || !isHigh(x, y - 1)) return mix(rock[1], INK, 0.3);
-      const v = noise(x, y, 10, seed + 21);
-      return mix(look === 'snow' ? R.ice[3] : rock[3], tones.base, v > 0.55 ? 0.55 : 0.72);
-    }
-    for (let d = 1; d <= FACE; d++)
-      if (isHigh(x, y - d)) {
-        if (d === FACE) return mix(rock[0], INK, 0.4);
-        const crack = noise(x * 2.2, y * 0.6, 6, seed + 22);
-        const layer = (d + Math.floor(noise(x, 0, 14, seed) * 4)) % 6;
-        return crack > 0.76 ? rock[0] : layer === 0 ? rock[3] : d > 10 ? rock[1] : crack < 0.3 ? mix(rock[2], rock[3], 0.4) : rock[2];
-      }
-    for (let d = FACE + 1; d <= FACE + 4; d++) if (isHigh(x, y - d)) return alpha(INK, 0.3);
+  // Grass leans over the edge of the path.
+  s.dots((x, y) => {
+    if (!isPath(x, y) || look === 'snow') return undefined;
+    const n = 1 + Math.floor(hash(x >> 1, y >> 3, seed + 13) * 4);
+    for (let d = 1; d <= n; d++) if (!isPath(x, y + d) && x % 3) return d === n ? tip : tones.base;
     return undefined;
   });
 
-  // Planks where the map asks for a bridge.
+  // ---- Water: a cut bank, foam that comes and goes, ripples lying on the deep
+  const pool = [blend(deep, INK, 0.24), deep, blend(deep, water, 0.5), water, blend(water, foam, 0.22)];
+  const bank =
+    look === 'snow'
+      ? [R.ice[1], toneAt(R.ice, 0.5), R.ice[2]]
+      : [blend(earth, INK, 0.36), blend(earth, INK, 0.56), blend(earth, INK, 0.16)];
+  s.dots((x, y) => {
+    if (!isWater(x, y)) {
+      if (isWater(x, y + 1) || isWater(x + 1, y) || isWater(x - 1, y) || isWater(x, y - 1)) return blend(tones.dark, INK, 0.45);
+      return isWater(x, y + 2) || isWater(x + 2, y) || isWater(x - 2, y) ? tip : undefined;
+    }
+    let up = 1;
+    while (up < 9 && isWater(x, y - up)) up++;
+    // Earth shows above the water line, in layers, with a stone here and there.
+    if (up <= 5) {
+      const stone = noise(u(x), u(y) * 1.4, 2.4, seed + 31) > 0.68;
+      return up === 1 ? blend(tones.dark, INK, 0.3) : stone ? (up < 4 ? bank[2] : bank[1]) : up === 5 ? bank[1] : bank[up % 2];
+    }
+    if (up === 6) return blend(deep, INK, 0.5);
+    const shore =
+      !isWater(x - 1, y) || !isWater(x + 1, y) || !isWater(x, y + 1) || !isWater(x - 2, y) || !isWater(x + 2, y) || !isWater(x, y + 2);
+    if (up <= 8 || shore)
+      return hash(x >> 2, y >> 1, seed + 14) > 0.24
+        ? up <= 7 || !isWater(x - 1, y) || !isWater(x + 1, y) || !isWater(x, y + 1)
+          ? foam
+          : blend(water, foam, 0.55)
+        : water;
+    const calm = wet(x, y);
+    const [ux, uy] = [u(x), u(y)];
+    const wave = noise(ux + Math.sin(uy * 0.6) * 1.5, uy * 3.4, 9, seed + 6);
+    const over = noise(ux + Math.sin((uy - 0.5) * 0.6) * 1.5, (uy - 0.5) * 3.4, 9, seed + 6);
+    const depth = calm > 0.97 ? 0 : calm > 0.82 ? 1 : calm > 0.68 ? 2 : 3;
+    if (wave > 0.7 && over <= 0.7) return blend(pool[Math.min(4, depth + 2)] as Colour, foam, 0.3);
+    if (wave > 0.7) return pool[Math.min(4, depth + 1)] as Colour;
+    if (over > 0.7) return pool[Math.max(0, depth - 1)] as Colour;
+    return pool[depth] as Colour;
+  });
+
+  // ---- Cliffs: grass over the lip, blocks and cracks in the face, rubble at the foot
+  const FACE = 30;
+  const rock = land.rock;
+  s.dots((x, y) => {
+    if (isHigh(x, y)) {
+      let lip = 1;
+      while (lip < 5 && isHigh(x, y + lip)) lip++;
+      const top = [blend(rock[3], tones.base, 0.72), blend(rock[3], tones.base, 0.6), blend(rock[4], tones.patch, 0.5)];
+      if (lip < 5) return lip === 1 ? blend(rock[2], tones.dark, 0.4) : lip === 2 ? tip : blend(rock[4], tones.patch, 0.45);
+      if (!isHigh(x - 1, y) || !isHigh(x + 1, y) || !isHigh(x, y - 1)) return blend(rock[1], INK, 0.4);
+      if (!isHigh(x - 3, y) || !isHigh(x, y - 3)) return blend(rock[4], tones.patch, 0.4);
+      const [ux, uy] = [u(x), u(y)];
+      return look === 'snow'
+        ? rung([R.ice[3], blend(R.ice[3], R.ice[4], 0.5), R.ice[4]], noise(ux, uy, 9, seed + 21) * 2.6 + noise(ux, uy, 2, seed) * 0.5)
+        : foliage(seed, 1.6)(ux, uy * 0.8) > 0.8 && noise(ux, uy + 90, 12, seed) > 0.45
+          ? blend(tones.blade, rung(top, 1), 0.6)
+          : rung(top, noise(ux, uy + 90, 10, seed + 21) * 2.3 + noise(ux, uy * 1.5, 2, seed + 5) * 0.8);
+    }
+    for (let d = 1; d <= FACE; d++) {
+      if (!isHigh(x, y - d)) continue;
+      if (d <= 2) return blend(rock[0], INK, 0.35);
+      // Blades hang down over the edge.
+      const hang = 2 + Math.floor(hash(x >> 1, seed, 41) * 6);
+      if (d < hang && look !== 'snow') return d === hang - 1 ? tones.dark : blend(tones.base, tones.dark, 0.4);
+      if (d < hang - 1) return R.ice[4];
+      if (d >= FACE - 1) return blend(rock[0], INK, 0.5);
+      const ux = u(x);
+      const v = d / FINE;
+      // Courses of rock that dip and rise, broken into blocks.
+      const dip = noise(ux, 0, 13, seed) * 5;
+      const course = Math.floor((v + dip) / 3.6);
+      const inside = v + dip - course * 3.6;
+      const wide = 6 + hash(course, seed, 42) * 4;
+      const along = ux + hash(course, seed, 43) * 20 + noise(ux, v, 4, seed + 44) * 1.6;
+      const block = Math.floor(along / wide);
+      const across = along - block * wide;
+      if (inside < 0.5 || across < 0.5) return rock[0];
+      const own = (hash(block, course, seed + 45) - 0.5) * 1.1;
+      const at =
+        2.1 +
+        own +
+        (inside < 1.1 ? 0.8 : inside > 3 ? -0.6 : 0) +
+        (across < 1.1 ? 0.5 : across > wide - 0.9 ? -0.6 : 0) -
+        (v > 10 ? 0.7 : v > 6 ? 0.3 : 0);
+      return toneAt(rock, Math.max(0.5, at + (noise(ux, v, 1.6, seed + 46) > 0.7 ? -0.5 : 0)));
+    }
+    for (let d = FACE + 1; d <= FACE + 9; d++) if (isHigh(x, y - d)) return alpha(INK, d < FACE + 5 ? 0.36 : 0.18);
+    return undefined;
+  });
+  // What has fallen off.
+  for (let x = 0; x < WIDTH * FINE; x += 5)
+    for (let y = 0; y < HEIGHT * FINE - 6; y++)
+      if (isHigh(x, y - FACE - 1) && !isHigh(x, y - FACE) && !isHigh(x, y) && hash(x, y, seed + 47) > 0.6) {
+        const r = 1.2 + hash(x, y, 48) * 1.6;
+        s.ball(x / FINE, y / FINE + 1, r, r * 0.8, rock).ball(x / FINE, y / FINE + 1 + r, r, 0.4, [INK, INK, INK, INK, INK]);
+      }
+
+  // ---- Planks where the map asks for a bridge
+  const wood = grain(false, seed);
   for (let cy = 0; cy < 10; cy++)
     for (let cx = 0; cx < 15; cx++) {
       if (cell(cx, cy) !== '=') continue;
       const [x, y] = [cx * CELL, cy * CELL];
-      const across = cell(cx - 1, cy) === '=' || cell(cx + 1, cy) === '=' || cell(cx - 1, cy) === ',' || cell(cx + 1, cy) === ',';
-      for (let i = 0; i < 16; i += 4)
-        if (across)
-          s.rect(x + i, y + 1, 4, 14, R.wood[3])
-            .rect(x + i, y + 1, 1, 14, R.wood[1])
-            .rect(x + i + 1, y + 1, 3, 1, R.wood[4])
-            .rect(x + i, y + 14, 4, 2, R.wood[0]);
-        else
-          s.rect(x + 1, y + i, 14, 4, R.wood[3])
-            .rect(x + 1, y + i, 14, 1, R.wood[4])
-            .rect(x + 1, y + i + 3, 14, 1, R.wood[1])
-            .rect(x, y + i, 1, 4, R.wood[0])
-            .rect(x + 15, y + i, 1, 4, R.wood[0]);
+      const across = [cell(cx - 1, cy), cell(cx + 1, cy)].some((c) => c === '=' || c === ',');
+      for (let j = 0; j < CELL * FINE; j++)
+        for (let i = 0; i < CELL * FINE; i++) {
+          const [a, b] = across ? [i / FINE, j / FINE] : [j / FINE, i / FINE];
+          const plank = Math.floor(a / 4);
+          const [v, edge] = [a - plank * 4, Math.min(b, 15.5 - b)];
+          if (edge < 0.5) continue;
+          const nail = (Math.abs(b - 2.5) < 0.3 || Math.abs(b - 13) < 0.3) && Math.abs(v - 2) < 0.3;
+          const tone =
+            v < 0.5
+              ? 0.5
+              : nail
+                ? 0.5
+                : v < 1
+                  ? 3.5
+                  : 2.8 + (hash(cx * 5 + plank, cy, seed) - 0.5) * 0.9 + wood(b, a) * 0.9 - (v > 3.4 ? 0.6 : 0);
+          s.dot(x * FINE + i, y * FINE + j, edge < 1 ? R.wood[0] : toneAt(R.wood, tone));
+        }
+      // Ropes along both sides.
+      const rope = (i: number): Colour => toneAt(R.cream, i % 4 < 2 ? 2 : 1);
+      for (let i = 0; i < CELL * FINE; i++)
+        for (const e of [3, 27])
+          if (across) s.dot(x * FINE + i, y * FINE + e, rope(i)).dot(x * FINE + i, y * FINE + e + 1, alpha(INK, 0.4));
+          else s.dot(x * FINE + e, y * FINE + i, rope(i)).dot(x * FINE + e + 1, y * FINE + i, alpha(INK, 0.4));
     }
 }
 
 function paintIndoors(s: Surface, land: Land, look: Look, cell: (x: number, y: number) => string, seed: number): void {
   const g = land.ground;
   const floor = look === 'workshop' ? mix(g[3], g[2], 0.35) : mix(g[2], g[1], look === 'belfry' ? 0.35 : 0.42);
-  const planks = look === 'workshop' || look === 'oak' || look === 'cellar';
-  const line = mix(floor, INK, 0.32);
+  const boards = look === 'workshop' || look === 'oak' || look === 'cellar';
+  const gap = blend(floor, INK, 0.5);
   const wall = land.rock;
+  const steps = [
+    blend(floor, INK, 0.3),
+    blend(floor, INK, 0.14),
+    floor,
+    blend(floor, g[3], 0.22),
+    blend(floor, g[3], 0.45),
+    blend(floor, g[4], 0.4),
+  ];
+  const across = grain(true, seed);
   s.fill((x, y) => {
-    if (planks) {
-      const row = Math.floor(y / 8);
-      if (y % 8 === 7) return line;
-      if ((x + row * 23) % 48 === 0) return line;
-      return hash(row, Math.floor((x + row * 23) / 48), seed) > 0.6 ? mix(floor, g[3], 0.18) : y % 8 === 0 ? mix(floor, g[3], 0.2) : floor;
+    // The middle of a room gets more light than its corners.
+    const light = 0.5 - Math.hypot((x - WIDTH / 2) / 150, (y - 88) / 110) * 1.5;
+    if (boards) {
+      const row = Math.floor((y + 0.5) / 8);
+      const v = y + 0.5 - row * 8;
+      const shift = x + 0.5 + row * 23;
+      const n = Math.floor(shift / 48);
+      const h = shift - n * 48;
+      if (v > 7.5 || h < 0.5) return gap;
+      if ((h < 3 && h > 2.4) || (h > 46 && h < 46.6)) if (Math.abs(v - 2) < 0.3 || Math.abs(v - 5.5) < 0.3) return gap;
+      const knot = Math.hypot((h - 10 - hash(n, row, seed + 5) * 28) / 2.4, v - 4);
+      if (hash(row, n, seed + 6) > 0.72 && knot < 1.6) return knot < 0.6 ? gap : (steps[knot < 1.1 ? 1 : 3] as Colour);
+      return rung(steps, 2.5 + light + (hash(row, n, seed) - 0.5) * 1.6 + across(x, y + n * 9) * 1.5 + (v < 0.5 ? 1.2 : v > 7 ? -0.8 : 0));
     }
-    const [cx, cy] = [Math.floor(x / 16), Math.floor(y / 16)];
-    if (x % 16 === 15 || y % 16 === 15) return line;
-    const tone = hash(cx, cy, seed) > 0.65 ? mix(floor, g[3], 0.2) : (cx + cy) % 2 ? floor : mix(floor, INK, 0.07);
-    return x % 16 === 0 || y % 16 === 0 ? mix(tone, g[3], 0.3) : tone;
+    const [cx, cy] = [Math.floor((x + 0.5) / 16), Math.floor((y + 0.5) / 16)];
+    const [h, v] = [x + 0.5 - cx * 16, y + 0.5 - cy * 16];
+    // Corners wear off a flagstone first.
+    const corner = Math.min(h, 16 - h) + Math.min(v, 16 - v);
+    if (h > 15.5 || v > 15.5 || corner < 1 + hash(cx, cy, seed + 7) * 2) return gap;
+    const chip = rock(seed + cx * 3 + cy)(x, y);
+    return rung(
+      steps,
+      2.4 + light + (hash(cx, cy, seed) - 0.5) * 1.5 + chip * 0.9 + (h < 0.6 || v < 0.6 ? 1.3 : h > 14.8 || v > 14.8 ? -0.9 : 0),
+    );
   });
-  if (!planks)
+  if (!boards)
     for (let i = 0; i < 16; i++) {
-      const [x, y] = [hash(i, 1, seed) * 200 + 20, hash(i, 2, seed) * 110 + 30];
-      s.line(x, y, x + 4, y + 3, line).line(x + 4, y + 3, x + 6, y + 8, line);
+      let [x, y] = [hash(i, 1, seed) * 200 + 20, hash(i, 2, seed) * 110 + 30];
+      for (let n = 0; n < 4; n++) {
+        const [tx, ty] = [x + (hash(i, n, seed + 8) - 0.3) * 5, y + hash(i, n, seed + 9) * 4];
+        s.line(x, y, tx, ty, gap, 0.5).line(x + 0.5, y + 0.5, tx + 0.5, ty + 0.5, steps[4] as Colour, 0.5);
+        [x, y] = [tx, ty];
+      }
     }
 
-  // Water, or molten metal in the mine.
+  // ---- Water, or molten metal in the mine
   const hot = look === 'mine';
-  const [liquid, deep, edge] = hot ? [R.copper[3], R.copper[2], R.gold[4]] : [R.teal[2], R.teal[1], R.teal[4]];
-  const wet = (x: number, y: number): boolean => cell(Math.floor(x / 16), Math.floor(y / 16)) === '~';
+  const pool = hot
+    ? [R.red[2], toneAt(R.copper, 2.5), R.copper[3], toneAt(R.gold, 2.5), R.gold[4]]
+    : [toneAt(R.teal, 0.5), R.teal[1], toneAt(R.teal, 1.5), R.teal[2], R.teal[3]];
+  const wet = (x: number, y: number): boolean => cell(Math.floor((x + 0.5) / 16), Math.floor((y + 0.5) / 16)) === '~';
   s.fill((x, y) => {
-    if (!wet(x, y)) return wet(x, y + 1) || wet(x + 1, y) || wet(x - 1, y) || wet(x, y - 1) ? mix(wall[0], INK, 0.4) : undefined;
-    if (!wet(x, y - 5)) return !wet(x, y - 1) ? wall[3] : (x + Math.floor(y / 3) * 4) % 8 === 0 ? wall[0] : wall[1];
-    if (!wet(x, y - 6)) return edge;
-    return noise(x, y * 2.6, 9, seed + 6) > 0.68 ? liquid : deep;
+    if (!wet(x, y)) {
+      if (wet(x, y + 0.5) || wet(x + 0.5, y) || wet(x - 0.5, y) || wet(x, y - 0.5)) return blend(wall[0], INK, 0.4);
+      if (wet(x, y + 1.5) || wet(x + 1.5, y) || wet(x - 1.5, y) || wet(x, y - 1.5))
+        return toneAt(wall, hash(Math.floor(x / 5), Math.floor(y / 5), seed) * 0.8 + 2);
+      return hot && (wet(x + 5, y) || wet(x - 5, y) || wet(x, y - 5) || wet(x, y + 5)) ? alpha(R.copper[3], 0.16) : undefined;
+    }
+    if (!wet(x, y - 5)) {
+      if (!wet(x, y - 0.5)) return wall[3];
+      return toneAt(wall, bricks(6, 2.5, seed)(x, y) * 0.8 + 1.4);
+    }
+    if (!wet(x, y - 5.5)) return pool[4];
+    if (!wet(x, y - 6.5)) return pool[hot ? 3 : 3];
+    const flow = noise(x + Math.sin(y * 0.5) * 2, y * 2.6, 9, seed + 6);
+    const over = noise(x + Math.sin((y - 0.5) * 0.5) * 2, (y - 0.5) * 2.6, 9, seed + 6);
+    if (flow > 0.66) return pool[over <= 0.66 ? 4 : 3];
+    return pool[flow < 0.36 ? 0 : flow < 0.52 ? 1 : 2];
   });
 
-  // A seal or rug in the middle of the floor.
+  // ---- A seal or rug in the middle of the floor
   const rug = land.metal;
-  const onRug = (x: number, y: number): boolean => cell(Math.floor(x / 16), Math.floor(y / 16)) === 'o';
+  const onRug = (x: number, y: number): boolean => cell(Math.floor((x + 0.5) / 16), Math.floor((y + 0.5) / 16)) === 'o';
+  const within = (x: number, y: number, d: number): boolean => onRug(x - d, y) && onRug(x + d, y) && onRug(x, y - d) && onRug(x, y + d);
   s.fill((x, y) => {
-    if (!onRug(x, y)) return undefined;
-    const rim = !onRug(x - 1, y) || !onRug(x + 1, y) || !onRug(x, y - 1) || !onRug(x, y + 1);
-    const inner = !onRug(x - 3, y) || !onRug(x + 3, y) || !onRug(x, y - 3) || !onRug(x, y + 3);
-    if (look === 'workshop') return rim ? R.gold[2] : inner ? R.red[1] : (x + y) % 8 === 0 || (x - y + 240) % 8 === 0 ? R.red[1] : R.red[2];
-    return rim ? alpha(rug[1], 0.9) : inner ? alpha(rug[2], 0.8) : alpha(rug[1], (x + y) % 6 < 1 ? 0.75 : 0.42);
+    if (!onRug(x, y)) {
+      // Fringe on the short sides.
+      if (look === 'workshop' && (onRug(x - 2, y) || onRug(x + 2, y)) && Math.floor(y * 2) % 3) return R.cream[2];
+      return onRug(x - 1, y - 1) || onRug(x, y - 1.5) ? alpha(INK, 0.28) : undefined;
+    }
+    if (look === 'workshop') {
+      if (!within(x, y, 0.5)) return R.gold[1];
+      if (!within(x, y, 1.5)) return toneAt(R.gold, Math.floor(x + y) % 4 < 2 ? 2.5 : 2);
+      if (!within(x, y, 4)) return toneAt(R.red, Math.floor((x + y) / 1.5) % 2 ? 1 : 1.5);
+      if (!within(x, y, 4.5)) return R.gold[2];
+      const [a, b] = [((((x + 0.5) % 16) + 16) % 16) - 8, ((((y + 0.5) % 16) + 16) % 16) - 8];
+      const d = Math.abs(a) + Math.abs(b);
+      const weave = Math.floor(x * 2) % 2 === Math.floor(y * 2) % 2 ? 0 : -0.5;
+      return d < 2
+        ? R.gold[3]
+        : d < 3
+          ? R.red[1]
+          : Math.abs(d - 6) < 0.6
+            ? toneAt(R.gold, 2)
+            : toneAt(R.red, 2 + weave * 0.6 + (d > 7 ? -0.5 : 0));
+    }
+    // Set into the floor: a metal rim, worn letters, and stone that is a little darker.
+    if (!within(x, y, 0.5)) return alpha(rug[1], 0.95);
+    if (!within(x, y, 1)) return alpha(rug[3], 0.9);
+    if (!within(x, y, 2.5)) return alpha(toneAt(rug, 2 + dents(seed)(x, y)), 0.85);
+    if (!within(x, y, 3)) return alpha(rug[0], 0.75);
+    // A thin inlay, studded at every step.
+    if (within(x, y, 5.5) && !within(x, y, 6)) return alpha(rug[2], Math.floor(x + y) % 6 < 1 ? 0.95 : 0.5);
+    return alpha(rug[1], 0.36);
   });
 
-  // Walls: thick tops all around and a face of bricks at the back.
-  const solid = (x: number, y: number): boolean => cell(Math.floor(x / 16), Math.floor(y / 16)) === '#';
+  // ---- Walls: thick tops all around and a face of bricks at the back
+  const solid = (x: number, y: number): boolean => cell(Math.floor((x + 0.5) / 16), Math.floor((y + 0.5) / 16)) === '#';
   const top = mix(wall[1], INK, 0.55);
+  const cap = [blend(top, INK, 0.4), top, blend(top, wall[1], 0.3), blend(top, wall[2], 0.35)];
+  const tops = bricks(9, 5, seed);
   s.fill((x, y) => {
     if (y < 16 || (solid(x, y) && !(x >= 11 && x < WIDTH - 11 && y < 150))) {
       if (y >= 6 && y < 26 && x >= 11 && x < WIDTH - 11) return undefined;
-      return hash(Math.floor(x / 5), Math.floor(y / 4), seed) > 0.8 ? mix(top, wall[1], 0.35) : top;
+      return rung(cap, 1.5 + tops(x, y) * 1.1 + rock(seed)(x, y) * 0.5);
     }
     return undefined;
   });
+  const course = bricks(12, 5, seed);
   s.fill((x, y) => {
-    if (x < 11 || x >= WIDTH - 11 || y < 6 || y >= 28) return undefined;
-    if (y === 6) return wall[3];
-    if (y >= 26) return y === 26 ? mix(wall[0], INK, 0.5) : alpha(INK, 0.35);
-    const row = Math.floor((y - 7) / 5);
-    if ((y - 7) % 5 === 4) return wall[0];
-    if ((x + row * 6) % 12 === 0) return wall[0];
-    const v = hash(Math.floor((x + row * 6) / 12), row, seed);
-    return (y - 7) % 5 === 0
-      ? mix(wall[2], wall[3], 0.6)
-      : v > 0.7
-        ? mix(wall[2], wall[3], 0.3)
-        : v < 0.2
-          ? mix(wall[1], wall[2], 0.5)
-          : wall[2];
+    if (x < 10.6 || x >= WIDTH - 11.4 || y < 5.6 || y >= 28) return undefined;
+    if (y < 6.6) return y < 6 ? wall[4] : wall[3];
+    if (y >= 25.6) return y < 26.6 ? blend(wall[0], INK, 0.5) : alpha(INK, y < 27.4 ? 0.42 : 0.25);
+    const moss = (look === 'vault' || look === 'oak') && noise(x, y, 6, seed + 51) - Math.abs(y - 23) * 0.035 > 0.56;
+    const at = 2 + course(x, y - 6.75) * 1.1 + rock(seed + 2)(x, y) * 0.7 - (y > 21 ? 0.4 : 0);
+    return moss ? toneAt(look === 'vault' ? R.pine : R.moss, at) : toneAt(wall, Math.max(0, at));
   });
   s.rect(10, 6, 1, 146, mix(top, INK, 0.4))
     .rect(WIDTH - 11, 6, 1, 146, mix(top, INK, 0.4))
     .rect(11, 151, WIDTH - 22, 1, mix(top, INK, 0.4))
-    .rect(11, 27, 3, 124, alpha(INK, 0.25));
+    .rect(11, 28, 2, 123, alpha(INK, 0.3))
+    .rect(13, 28, 2, 123, alpha(INK, 0.15))
+    .rect(11, 28, WIDTH - 22, 2, alpha(INK, 0.14));
   // Doorways where the path meets the wall.
   for (let cx = 0; cx < 15; cx++) {
-    if (cell(cx, 0) === ',')
-      s.rect(cx * 16 - 2, 8, 20, 18, wall[4])
-        .rect(cx * 16, 10, 16, 17, INK)
-        .rect(cx * 16 + 1, 22, 14, 5, mix(INK, floor, 0.4));
+    if (cell(cx, 0) === ',') {
+      const x = cx * 16;
+      s.rect(x - 2, 8, 20, 18, wall[4]).rect(x, 10, 16, 17, INK);
+      // Dressed stones around the opening, and steps going down into the dark.
+      s.fill((i, j) => {
+        if (i < x - 2.4 || i > x + 17.6 || j < 7.6 || j > 25.6) return undefined;
+        if (i > x - 0.4 && i < x + 15.6 && j > 9.6) {
+          const step = Math.floor((j - 15) / 3);
+          return j < 15 ? undefined : (j - 15) % 3 < 0.7 ? blend(INK, floor, 0.16 + step * 0.13) : blend(INK, floor, 0.05 + step * 0.1);
+        }
+        return toneAt(wall, 3 + bricks(4, 4, 3)(i - x, j) * 0.9);
+      });
+    }
     if (cell(cx, 9) === ',')
       s.rect(cx * 16, 150, 16, 10, mix(floor, INK, 0.3))
+        .rect(cx * 16, 150, 16, 1, alpha(INK, 0.3))
         .rect(cx * 16 - 2, 150, 2, 10, wall[2])
-        .rect(cx * 16 + 16, 150, 2, 10, wall[2]);
+        .rect(cx * 16 - 2, 150, 0.5, 10, wall[3])
+        .rect(cx * 16 + 16, 150, 2, 10, wall[2])
+        .rect(cx * 16 + 17.5, 150, 0.5, 10, wall[0]);
   }
 }
 
 // ---- Things that stand around
 
-const boulder = (rock: Ramp, metal?: Ramp): Surface =>
+const boulder = (stone: Ramp, metal?: Ramp): Surface =>
   sprite(20, 18, (s) => {
     s.part((p) =>
       p
@@ -482,7 +718,7 @@ const boulder = (rock: Ramp, metal?: Ramp): Surface =>
             [16, 17],
             [4, 17],
           ],
-          rock,
+          stone,
         )
         .poly(
           [
@@ -491,10 +727,12 @@ const boulder = (rock: Ramp, metal?: Ramp): Surface =>
             [15, 4],
             [9, 7],
           ],
-          rock[4],
+          stone[4],
         )
-        .line(9, 7, 7, 14, rock[1])
-        .line(9, 7, 15, 9, rock[1]),
+        .line(9, 7, 7, 14, stone[1])
+        .line(9, 7, 15, 9, stone[1])
+        .shade(stone, rock(3))
+        .detail((q) => q.line(9.5, 7.5, 7.5, 14, stone[3], 0.5).line(12, 12, 14, 15, stone[1], 0.5)),
     );
     if (metal)
       for (const [x, y, r] of [
@@ -503,15 +741,29 @@ const boulder = (rock: Ramp, metal?: Ramp): Surface =>
         [11, 13, 2.4],
         [15, 13, 1.6],
       ] as const)
-        s.ball(x, y, r, r, metal).set(x - 1, y - 1, metal[4]);
+        s.ball(x + 0.3, y + 0.4, r + 0.5, r + 0.5, [INK, stone[0], stone[0], stone[1], stone[1]])
+          .ball(x, y, r, r, metal)
+          .set(x - 1, y - 1, metal[4])
+          .detail((q) => q.rect(x - 1, y - 1, 0.5, 0.5, WHITE).line(x, y + 0.5, x + 0.5, y - 0.5, metal[4], 0.5));
   });
 
 const THINGS: Record<string, (land: Land, look: Look, v: number) => Surface> = {
   b: (_, look, v) =>
     sprite(20, 15, (s) => {
       const leaf = look === 'snow' ? R.ice : look === 'hills' ? R.copper : look === 'marsh' ? R.moss : look === 'forest' ? R.pine : R.leaf;
-      s.part((p) => p.ball(6, 9, 5.5, 5, leaf).ball(14, 9, 5.5, 5, leaf, -0.1).ball(10, 6.5, 6.5, 6, leaf));
-      for (let i = 0; i < 4; i++) s.set(4 + hash(i, v, 1) * 12, 4 + hash(i, v, 2) * 8, look === 'snow' ? R.red[2] : leaf[4]);
+      s.part((p) =>
+        p
+          .ball(6, 9, 5.5, 5, leaf)
+          .ball(14, 9, 5.5, 5, leaf, -0.1)
+          .ball(10, 6.5, 6.5, 6, leaf)
+          .shade(leaf, foliage(v, look === 'snow' ? 3 : 1.9)),
+      );
+      for (let i = 0; i < 4; i++) {
+        const [x, y] = [Math.round(4 + hash(i, v, 1) * 12), Math.round(4 + hash(i, v, 2) * 8)];
+        // Berries in the snow, small blossoms elsewhere.
+        if (look === 'snow') s.ball(x + 0.5, y + 0.5, 1, 1, R.red).rect(x, y, 0.5, 0.5, WHITE);
+        else s.rect(x, y, 1, 0.5, leaf[4]).rect(x - 0.5, y + 0.5, 1, 0.5, leaf[4]);
+      }
     }),
   r: (land) => boulder(land.rock === R.cream ? R.stone : land.rock),
   M: (land) => boulder(R.stone, land.metal),
@@ -524,15 +776,12 @@ const THINGS: Record<string, (land: Land, look: Look, v: number) => Surface> = {
           .rect(3, 5, 3, 7, R.bark[3])
           .rect(12, 5, 3, 7, R.bark[1])
           .rect(1, 10, 4, 3, R.bark[2])
-          .rect(13, 10, 4, 3, R.bark[1]),
+          .rect(13, 10, 4, 3, R.bark[1])
+          .shade(R.bark, bark(5)),
       );
-      s.ball(9, 5, 6, 3, [INK, R.wood[4], R.wood[4], R.wood[4], R.wood[4]]).ball(9, 5, 3, 1.4, [
-        INK,
-        R.wood[3],
-        R.wood[3],
-        R.wood[3],
-        R.wood[3],
-      ]);
+      s.ball(9, 5, 6, 3, [INK, R.wood[4], R.wood[4], R.wood[4], R.wood[4]])
+        .ball(9, 5, 3, 1.4, [INK, R.wood[3], R.wood[3], R.wood[3], R.wood[3]])
+        .shade(R.wood, (x, y) => (Math.sin(Math.hypot((x - 8.5) / 2, y - 4.5) * 6) < -0.35 ? -0.8 : 0));
     }),
   m: (_, look) =>
     look === 'marsh'
@@ -544,7 +793,8 @@ const THINGS: Record<string, (land: Land, look: Look, v: number) => Surface> = {
           ] as const)
             s.line(x, 19, x, 20 - h, R.moss[2])
               .rect(x, 19 - h, 2, 5, R.wood[2])
-              .rect(x, 19 - h, 1, 5, R.wood[3]);
+              .rect(x, 19 - h, 1, 5, R.wood[3])
+              .detail((q) => q.rect(x + 0.5, 17 - h, 0.5, 2, R.moss[3]).rect(x + 1.5, 19.5 - h, 0.5, 4, R.wood[1]));
           s.line(5, 19, 1, 10, R.moss[3]).line(10, 19, 14, 9, R.moss[3]);
         })
       : sprite(18, 14, (s) => {
@@ -552,20 +802,35 @@ const THINGS: Record<string, (land: Land, look: Look, v: number) => Surface> = {
             [6, 5, 5],
             [13, 8, 3.6],
           ] as const) {
-            s.part((p) => p.rect(x - 1, y, 3, 13 - y, R.cream[2]));
+            s.part((p) => p.rect(x - 1, y, 3, 13 - y, R.cream[2]).shade(R.cream, (_, j) => (j < y + 5 ? -0.8 : 0)));
             s.part((p) => {
               p.ball(x + 0.5, y + 1, r, r, R.violet);
-              for (let j = Math.floor(y + 2); j < 14; j++) for (let i = 0; i < 18; i++) p.data[j * 18 + i] = 0;
-              p.set(x - 1, y - 2, R.ice[3]).set(x + 2, y - 1, R.ice[3]);
+              p.clear(0, Math.floor(y + 2), 18, 14);
+              p.ball(x - 0.5, y - 1.5, 0.9, 0.8, R.ice)
+                .ball(x + 2.4, y - 0.4, 0.8, 0.7, R.ice)
+                .ball(x + 0.6, y + 0.6, 0.6, 0.5, R.ice);
             });
           }
         }),
   P: (land, look) =>
     sprite(16, 30, (s) => {
       const p2 = look === 'oak' ? R.bark : look === 'snow' ? R.slate : land.rock === R.night ? R.slate : R.stone;
-      s.part((p) => p.rect(3, 5, 10, 21, p2[2]).rect(3, 5, 3, 21, p2[3]).rect(10, 5, 3, 21, p2[1]).line(6, 12, 8, 17, p2[1]));
-      s.part((p) => p.box(1, 1, 14, 5, p2));
-      s.part((p) => p.box(1, 24, 14, 5, p2));
+      s.part((p) =>
+        p
+          .rect(3, 5, 10, 21, p2[2])
+          .rect(3, 5, 3, 21, p2[3])
+          .rect(10, 5, 3, 21, p2[1])
+          .shade(p2, (x, y) => (look === 'oak' ? bark(4)(x, y) : bricks(20, 7, 2)(x, y) * 0.9 + rock(9)(x, y)))
+          .line(6, 12, 8, 17, p2[1], 0.5)
+          .line(8, 17, 7, 20, p2[1], 0.5),
+      );
+      s.part((p) =>
+        p
+          .box(1, 1, 14, 5, p2)
+          .shade(p2, rock(6))
+          .detail((q) => q.rect(2, 4, 12, 0.5, p2[1]).rect(2, 4.5, 12, 0.5, p2[4])),
+      );
+      s.part((p) => p.box(1, 24, 14, 5, p2).shade(p2, rock(7)));
       if (look === 'snow') s.rect(1, 0, 14, 3, WHITE).set(3, 3, WHITE).set(9, 3, WHITE);
       if (look === 'marsh' || look === 'vault') s.rect(3, 18, 4, 2, R.moss[2]).rect(3, 20, 2, 3, R.moss[2]).rect(10, 8, 3, 1, R.moss[2]);
     }),
@@ -573,8 +838,12 @@ const THINGS: Record<string, (land: Land, look: Look, v: number) => Surface> = {
     sprite(16, 17, (s) => {
       if (look === 'cellar' && v % 2)
         s.part((p) => {
-          p.ball(8, 9, 7, 8, R.wood).rect(2, 4, 12, 1, R.iron[2]).rect(1, 12, 14, 1, R.iron[2]);
-          for (const x of [5, 10]) p.line(x, 2, x, 16, R.wood[1]);
+          p.ball(8, 9, 7, 8, R.wood)
+            .shade(R.wood, grain(false, 3))
+            .rect(2, 4, 12, 1, R.iron[2])
+            .rect(1, 12, 14, 1, R.iron[2])
+            .detail((q) => q.rect(2, 4, 7, 0.5, R.iron[4]).rect(1, 12, 8, 0.5, R.iron[4]));
+          for (const x of [5, 10]) p.line(x, 2, x, 16, R.wood[1], 0.5);
         });
       else
         s.part((p) =>
@@ -583,17 +852,33 @@ const THINGS: Record<string, (land: Land, look: Look, v: number) => Surface> = {
             .rect(1, 2, 14, 3, R.wood[3])
             .line(3, 6, 12, 14, R.wood[3], 1)
             .line(12, 6, 3, 14, R.wood[1])
-            .rect(1, 2, 14, 1, R.wood[4]),
+            .rect(1, 2, 14, 1, R.wood[4])
+            .shade(R.wood, grain(true, 8))
+            .detail((q) => {
+              for (const [x, y] of [
+                [2, 6],
+                [13, 6],
+                [2, 14],
+                [13, 14],
+              ] as const)
+                q.rect(x, y, 0.5, 0.5, R.iron[3]).rect(x, y + 0.5, 0.5, 0.5, INK);
+              q.rect(1, 9, 14, 0.5, R.wood[1]);
+            }),
         );
     }),
   k: () =>
     sprite(18, 26, (s) => {
-      s.part((p) => p.box(1, 1, 16, 24, R.wood));
+      s.part((p) => p.box(1, 1, 16, 24, R.wood).shade(R.wood, grain(false, 5)));
       for (const y of [4, 11, 18]) {
         s.rect(3, y, 12, 5, R.wood[0]);
         [R.red, R.blue, R.gold, R.leaf, R.violet].forEach((c, i) =>
-          s.rect(3 + i * 2.4, y + ((i + y) % 3 === 0 ? 1 : 0), 2, 5 - ((i + y) % 3 === 0 ? 1 : 0), c[2]),
+          s
+            .rect(3 + i * 2.4, y + ((i + y) % 3 === 0 ? 1 : 0), 2, 5 - ((i + y) % 3 === 0 ? 1 : 0), c[2])
+            .rect(3 + i * 2.4, y + ((i + y) % 3 === 0 ? 1 : 0), 0.5, 4, c[3])
+            .rect(4.5 + i * 2.4, y + 1, 0.5, 4, c[1])
+            .rect(3.5 + i * 2.4, y + 2, 1, 0.5, R.gold[3]),
         );
+        s.rect(3, y + 5, 12, 0.5, R.wood[4]).rect(3, y, 12, 0.5, INK);
       }
     }),
 };
@@ -606,14 +891,16 @@ function paintThings(s: Surface, land: Land, look: Look, rows: string[], seed: n
       const [x, y] = [cx * CELL + 8, cy * CELL + 14];
       const v = Math.floor(hash(cx, cy, seed) * 100);
       if (c === 'f')
-        for (let i = 0; i < 6; i++) {
-          const [fx, fy] = [x - 7 + Math.floor(hash(i, v, 3) * 14), y - 11 + Math.floor(hash(i, v, 4) * 11)];
+        for (let i = 0; i < 8; i++) {
+          const [fx, fy] = [x - 7 + Math.floor(hash(i, v, 3) * 28) / 2, y - 11 + Math.floor(hash(i, v, 4) * 22) / 2];
           const colour = land.flowers[i % land.flowers.length] as Colour;
-          s.rect(fx, fy, 1, 3, land.ground[1])
-            .set(fx - 1, fy, colour)
-            .set(fx + 1, fy, colour)
-            .set(fx, fy - 1, colour)
-            .set(fx, fy, R.gold[3]);
+          const shade = blend(colour, land.ground[1], 0.3);
+          s.rect(fx, fy, 0.5, 3, land.ground[1]).rect(fx + 0.5, fy + 1.5, 1, 0.5, land.ground[3]);
+          s.rect(fx - 0.5, fy - 0.5, 1.5, 0.5, colour).rect(fx - 0.5, fy + 0.5, 1.5, 0.5, shade);
+          s.rect(fx - 0.5, fy, 0.5, 0.5, colour)
+            .rect(fx + 0.5, fy, 0.5, 0.5, shade)
+            .rect(fx, fy - 1, 0.5, 0.5, colour)
+            .rect(fx, fy, 0.5, 0.5, R.gold[4]);
         }
       if (c === 'i') {
         // Torches hang on the back wall.
@@ -629,7 +916,17 @@ function paintThings(s: Surface, land: Land, look: Look, rows: string[], seed: n
         );
         s.fill((px, py) => {
           const d = Math.hypot(px - x, (py - 16) * 1.2);
-          return py < 7 ? undefined : d < 11 ? alpha(R.gold[3], 0.13) : d < 20 ? alpha(R.gold[3], 0.08) : undefined;
+          return py < 7
+            ? undefined
+            : d < 7
+              ? alpha(R.gold[4], 0.2)
+              : d < 13
+                ? alpha(R.gold[3], 0.13)
+                : d < 21
+                  ? alpha(R.gold[3], 0.08)
+                  : d < 30
+                    ? alpha(R.copper[3], 0.05)
+                    : undefined;
         });
       }
       const tree = c === 'T' || c === 'W';
@@ -639,10 +936,12 @@ function paintThings(s: Surface, land: Land, look: Look, rows: string[], seed: n
       const foot = c === 'k' ? 34 : c === 'M' || c === 'R' ? y + 4 : y + (c === 'W' ? 2 : wobble / 2);
       const left = Math.round(x - thing.w / 2 + (c === 'W' ? 0 : wobble));
       if (!SHADOWLESS.has(c)) {
-        const wide = thing.w * (tree ? 0.36 : 0.52);
-        s.fill((px, py) =>
-          ((px - x - (c === 'W' ? 0 : wobble) - 1) / wide) ** 2 + ((py - foot + 1) / 3.6) ** 2 < 1 ? alpha(INK, 0.28) : undefined,
-        );
+        const wide = thing.w * (tree ? 0.4 : 0.54);
+        // Dark where it touches the ground, thinner further out.
+        s.fill((px, py) => {
+          const d = Math.hypot((px + 0.5 - x - (c === 'W' ? 0 : wobble) - 1) / wide, (py + 0.5 - foot + 0.5) / 3.8);
+          return d < 0.72 ? alpha(INK, 0.36) : d < 1.04 ? alpha(INK, 0.2) : undefined;
+        });
       }
       s.stamp(thing, left, Math.round(foot - thing.h));
     });

@@ -124,7 +124,7 @@ function festival(ui: Ui, live: Live): HTMLElement[] {
     el(
       'div',
       'house',
-      el('div', 'plate big', icon('lantern', 3)),
+      el('div', 'plate big', icon('lantern', 4)),
       el(
         'div',
         'grow',

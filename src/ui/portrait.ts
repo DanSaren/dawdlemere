@@ -1,16 +1,17 @@
 import { el } from '../core/dom.ts';
 import type { State } from '../game/state.ts';
-import { sheetAtlas } from '../scene/atlas.ts';
+import { FINE, sheetAtlas } from '../scene/atlas.ts';
 import { drawHeld, Figure, heroColours, itemSprite } from '../scene/look.ts';
 
 const [WIDE, HIGH] = [34, 34];
 
 /** The hero as they look right now, standing still for once. */
 export function portrait(state: State): HTMLCanvasElement {
-  const canvas = Object.assign(el('canvas', 'portrait-hero'), { width: WIDE, height: HIGH });
+  const canvas = Object.assign(el('canvas', 'portrait-hero'), { width: WIDE * FINE, height: HIGH * FINE });
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', 'Your hero');
   const pen = canvas.getContext('2d') as CanvasRenderingContext2D;
+  pen.scale(FINE, FINE);
   pen.imageSmoothingEnabled = false;
   const atlas = sheetAtlas();
   const { shield, weapon } = state.gear;

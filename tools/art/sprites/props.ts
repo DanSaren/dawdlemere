@@ -1,5 +1,6 @@
-import { alpha, type Colour, INK, R, type Ramp, WHITE } from '../palette.ts';
+import { alpha, type Colour, INK, R, type Ramp, toneAt, WHITE } from '../palette.ts';
 import { icon, type Surface, sprite } from '../surface.ts';
+import { dents, grain, rock } from '../texture.ts';
 
 const flat = (c: Colour): Ramp => [c, c, c, c, c];
 
@@ -42,6 +43,7 @@ const chest = (open: boolean): Surface =>
     s.part((p) =>
       p
         .rect(1, 9, 18, 8, R.wood[2])
+        .shade(R.wood, grain(true, 3))
         .rect(1, 9, 18, 1, R.wood[1])
         .rect(1, 16, 18, 1, R.wood[1])
         .rect(3, 9, 2, 8, R.gold[2])
@@ -51,8 +53,19 @@ const chest = (open: boolean): Surface =>
       s.part((p) => p.rect(1, 1, 18, 5, R.wood[1]).rect(1, 0, 18, 2, R.wood[3]).rect(3, 0, 2, 6, R.gold[2]).rect(15, 0, 2, 6, R.gold[1]));
       s.rect(2, 7, 16, 3, INK).rect(4, 8, 12, 2, R.gold[3]).rect(6, 7, 3, 1, R.gold[4]).rect(11, 7, 2, 1, R.gold[4]);
     } else {
-      s.part((p) => p.rect(1, 3, 18, 6, R.wood[2]).rect(1, 3, 18, 2, R.wood[3]).rect(3, 3, 2, 6, R.gold[3]).rect(15, 3, 2, 6, R.gold[2]));
+      s.part((p) =>
+        p
+          .rect(1, 3, 18, 6, R.wood[2])
+          .rect(1, 3, 18, 2, R.wood[3])
+          .shade(R.wood, grain(true, 7))
+          .rect(3, 3, 2, 6, R.gold[3])
+          .rect(15, 3, 2, 6, R.gold[2]),
+      );
       s.rect(8, 7, 4, 5, R.gold[3]).rect(8, 7, 4, 1, R.gold[4]).rect(9, 9, 2, 2, INK);
+      s.detail(() => {
+        s.rect(11.5, 8, 0.5, 4, R.gold[1]).rect(8, 11.5, 4, 0.5, R.gold[1]).rect(9.5, 10.5, 1, 1, INK);
+        for (const x of [3.5, 15.5]) for (const y of [5, 11, 14]) s.rect(x, y, 1, 1, R.gold[1]).rect(x, y, 0.5, 0.5, R.gold[4]);
+      });
     }
   });
 
@@ -91,9 +104,32 @@ const puff = (step: number): Surface =>
 
 const tuft = (blade: Ramp): Surface =>
   sprite(13, 11, (s) =>
-    s.part((p) =>
-      p
-        .poly(
+    s.part((p) => {
+      const leaf = (x: number, wide: number, tipX: number, tipY: number, c: Colour): void =>
+        void p.poly(
+          [
+            [x, 10],
+            [tipX, tipY],
+            [x + wide, 10],
+          ],
+          c,
+        );
+      if (p.k > 1)
+        for (const [x, wide, tx, ty, at] of [
+          [3, 3, 1.5, 1.5, 1],
+          [8, 3, 11.5, 2, 1],
+          [5.5, 3, 7.5, 1.5, 1.5],
+          [1, 3, 0, 4.5, 2],
+          [10, 2.5, 13, 5, 1.5],
+          [3.2, 3, 4.2, 0, 3],
+          [6.5, 3, 9.5, 0.8, 2.5],
+          [2, 2.4, 2.6, 5.5, 3.5],
+          [8.6, 2.4, 10.6, 6, 3],
+          [5.2, 2.6, 6.2, 5, 3.5],
+        ] as const)
+          leaf(x, wide, tx, ty, toneAt(blade, at));
+      else
+        p.poly(
           [
             [1, 10],
             [0, 3],
@@ -101,31 +137,31 @@ const tuft = (blade: Ramp): Surface =>
           ],
           blade[2],
         )
-        .poly(
-          [
-            [3, 10],
-            [4, 0],
-            [7, 8],
-          ],
-          blade[3],
-        )
-        .poly(
-          [
-            [6, 10],
-            [9, 1],
-            [9, 8],
-          ],
-          blade[2],
-        )
-        .poly(
-          [
-            [8, 10],
-            [13, 4],
-            [12, 10],
-          ],
-          blade[1],
-        ),
-    ),
+          .poly(
+            [
+              [3, 10],
+              [4, 0],
+              [7, 8],
+            ],
+            blade[3],
+          )
+          .poly(
+            [
+              [6, 10],
+              [9, 1],
+              [9, 8],
+            ],
+            blade[2],
+          )
+          .poly(
+            [
+              [8, 10],
+              [13, 4],
+              [12, 10],
+            ],
+            blade[1],
+          );
+    }),
   );
 
 export const props: Record<string, Surface | Surface[]> = {
@@ -183,6 +219,7 @@ export const props: Record<string, Surface | Surface[]> = {
     s.part((p) =>
       p.ball(6.5, 8.5, 6, 5.5, R.copper).rect(3, 1, 7, 3, R.copper[2]).rect(3, 1, 7, 1, R.copper[4]).rect(4, 4, 5, 1, R.copper[1]),
     );
+    s.shade(R.copper, dents(3));
     for (const x of [2, 5, 8])
       s.set(x, 8, R.cream[3])
         .set(x + 1, 7, R.cream[3])
@@ -190,23 +227,28 @@ export const props: Record<string, Surface | Surface[]> = {
   }),
   // ---- Secrets, one look for each treasure that opens them
   'secret-bomb': sprite(20, 22, (s) => {
-    s.part((p) => p.ball(10, 12, 9.5, 10, R.stone));
+    s.part((p) => p.ball(10, 12, 9.5, 10, R.stone).shade(R.stone, rock(5)));
     s.line(10, 3, 8, 8, INK)
       .line(8, 8, 12, 12, INK)
       .line(12, 12, 9, 19, INK)
       .line(8, 8, 4, 10, INK)
       .line(12, 12, 16, 11, INK)
       .line(12, 12, 15, 17, INK)
-      .line(9, 8, 13, 12, R.stone[4]);
+      .line(9, 8, 13, 12, R.stone[4], 0.5)
+      .detail((q) => q.rect(4, 19, 5, 1, R.moss[2]).rect(4.5, 18.5, 3, 0.5, R.moss[3]).rect(14, 19.5, 3, 0.5, R.moss[3]));
   }),
   'secret-bow': sprite(16, 24, (s) => {
-    s.rect(7, 13, 3, 10, R.wood[2]).rect(9, 13, 1, 10, R.wood[1]);
+    s.rect(7, 13, 3, 10, R.wood[2]).rect(9, 13, 1, 10, R.wood[1]).shade(R.wood, grain(false, 5));
     s.part((p) =>
       p
         .ball(8, 8, 7.5, 7.5, R.bone)
         .ball(8, 8, 5, 5, flat(R.red[2]))
         .ball(8, 8, 2.8, 2.8, flat(R.cream[4]))
         .ball(8, 8, 1.4, 1.4, flat(INK)),
+    );
+    // Somebody has practised.
+    s.detail(() =>
+      s.rect(4, 5, 0.5, 0.5, INK).rect(11, 10.5, 0.5, 0.5, INK).rect(6, 11.5, 0.5, 0.5, INK).line(2, 8, 3.5, 8.5, R.bone[1], 0.5),
     );
   }),
   'secret-lamp': sprite(24, 20, (s) => {
@@ -216,7 +258,8 @@ export const props: Record<string, Surface | Surface[]> = {
         .line(9, 4, 20, 9, R.bark[2], 2)
         .line(5, 6, 20, 17, R.bark[1], 2)
         .line(3, 11, 21, 4, R.bark[2], 2)
-        .line(12, 16, 17, 2, R.bark[1], 2),
+        .line(12, 16, 17, 2, R.bark[1], 2)
+        .shade(R.bark, (x, y) => (Math.sin((x + y) * 2.2) < -0.6 ? -0.8 : 0)),
     );
     for (const [x, y] of [
       [3, 8],
@@ -238,24 +281,26 @@ export const props: Record<string, Surface | Surface[]> = {
       );
   }),
   'secret-grapnel': sprite(18, 24, (s) => {
-    s.part((p) => p.rect(6, 7, 6, 16, R.wood[2]).rect(6, 7, 2, 16, R.wood[3]).rect(10, 7, 2, 16, R.wood[1]));
+    s.part((p) => p.rect(6, 7, 6, 16, R.wood[2]).rect(6, 7, 2, 16, R.wood[3]).rect(10, 7, 2, 16, R.wood[1]).shade(R.wood, grain(false, 9)));
     s.part((p) => p.rect(4, 4, 10, 4, R.iron[2]).rect(4, 4, 10, 1, R.iron[4]));
     s.part((p) => p.ball(9, 14, 4.4, 4.4, flat(R.gold[2])));
     s.ball(9, 14, 2.4, 2.4, flat(R.wood[1]));
   }),
   'secret-handbell': sprite(18, 24, (s) => {
     s.part((p) =>
-      p.poly(
-        [
-          [2, 23],
-          [1, 8],
-          [6, 1],
-          [13, 1],
-          [17, 8],
-          [16, 23],
-        ],
-        R.stone,
-      ),
+      p
+        .poly(
+          [
+            [2, 23],
+            [1, 8],
+            [6, 1],
+            [13, 1],
+            [17, 8],
+            [16, 23],
+          ],
+          R.stone,
+        )
+        .shade(R.stone, rock(8)),
     );
     s.poly(
       [
@@ -289,11 +334,12 @@ export const props: Record<string, Surface | Surface[]> = {
           ],
           R.iron,
         )
-        .rect(6, 2, 15, 1, R.iron[4]),
+        .rect(6, 2, 15, 1, R.iron[4])
+        .shade(R.iron, dents(3)),
     ),
   ),
   hearth: sprite(26, 22, (s) => {
-    s.part((p) => p.rect(2, 16, 21, 3, R.bark[2]).rect(5, 18, 16, 3, R.bark[1]));
+    s.part((p) => p.rect(2, 16, 21, 3, R.bark[2]).rect(5, 18, 16, 3, R.bark[1]).shade(R.bark, grain(true, 4)));
     s.part((p) =>
       p
         .poly(
@@ -317,19 +363,43 @@ export const props: Record<string, Surface | Surface[]> = {
             [17, 17],
           ],
           R.gold[3],
-        ),
+        )
+        .shade([R.copper, R.gold], (x, y) => Math.sin(x * 1.2 + Math.sin(y * 0.8) * 1.5) * 0.55),
+    );
+    s.detail(() =>
+      s
+        .poly(
+          [
+            [11.5, 17],
+            [13, 13],
+            [14.5, 17],
+          ],
+          R.gold[4],
+        )
+        .rect(8, 7, 0.5, 0.5, R.gold[4])
+        .rect(17, 4.5, 0.5, 0.5, R.gold[4])
+        .rect(4, 17, 2, 0.5, R.copper[3])
+        .rect(16, 18.5, 2, 0.5, R.copper[3]),
     );
   }),
   cauldron: sprite(22, 20, (s) => {
     s.part((p) =>
       p
         .ball(11, 11, 9, 7.5, R.slate)
+        .shade(R.slate, dents(7))
         .rect(2, 4, 18, 3, R.slate[2])
         .rect(2, 4, 18, 1, R.slate[4])
         .rect(5, 17, 2, 3, R.slate[1])
         .rect(15, 17, 2, 3, R.slate[1]),
     );
     s.rect(4, 5, 14, 2, R.copper[2]).rect(7, 5, 3, 1, R.copper[4]).rect(12, 6, 2, 1, R.leaf[3]);
+    s.detail(() =>
+      s
+        .rect(4, 5, 14, 0.5, R.copper[1])
+        .ball(14.5, 5.8, 0.9, 0.7, R.copper)
+        .ball(6, 6.2, 0.7, 0.5, R.copper)
+        .rect(10, 6.5, 2, 0.5, R.copper[3]),
+    );
   }),
   lanternfloat: sprite(10, 13, (s) =>
     s.part((p) => p.ball(5, 5.5, 4.6, 5.4, R.copper).ball(5, 7, 2.6, 3.4, flat(R.gold[4])).rect(3, 11, 4, 1, R.wood[1])),

@@ -1,4 +1,4 @@
-import { atlasSrc, boxOf, type SpriteName } from '../scene/atlas.ts';
+import { atlasSrc, boxOf, FINE, type SpriteName, smallBoxOf } from '../scene/atlas.ts';
 
 let sheetSize: [number, number] = [256, 256];
 export function setSheetSize(w: number, h: number): void {
@@ -6,11 +6,17 @@ export function setSheetSize(w: number, h: number): void {
   document.documentElement.style.setProperty('--atlas', `url("${atlasSrc}")`);
 }
 
-/** A sprite as part of the page, enlarged by whole steps. */
+/**
+ * A sprite as part of the page. The scale counts screen pixels to a unit, so
+ * a sign of sixteen units is 32 pixels wide at 2. Half that size has its own,
+ * simpler drawing.
+ */
 export function icon(name: SpriteName, scale = 2, frame = 0): HTMLElement {
-  const [x, y, w, h] = boxOf(name);
+  const small = scale < FINE ? smallBoxOf(name) : undefined;
+  const [x, y, w, h] = small ?? boxOf(name);
+  const by = small ? scale : scale / FINE;
   const node = document.createElement('i');
   node.className = 'icon';
-  node.style.cssText = `width:${w * scale}px;height:${h * scale}px;background-size:${sheetSize[0] * scale}px ${sheetSize[1] * scale}px;background-position:-${(x + frame * w) * scale}px -${y * scale}px`;
+  node.style.cssText = `width:${w * by}px;height:${h * by}px;background-size:${sheetSize[0] * by}px ${sheetSize[1] * by}px;background-position:-${(x + frame * w) * by}px -${y * by}px`;
   return node;
 }

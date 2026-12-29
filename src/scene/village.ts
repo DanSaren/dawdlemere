@@ -82,7 +82,7 @@ export class VillageView {
     // Lanterns from past festivals, still afloat.
     for (let i = 0; i < Math.min(9, state.lanterns); i++) {
       const x = ((i * 29 + this.time * 1.6) % (ROOM_W + 20)) - 10;
-      out.push({ y: 150, draw: () => this.atlas.draw(pen, 'lanternfloat', x, 157 + Math.round(Math.sin(this.time + i)) - (i % 2) * 3) });
+      out.push({ y: 150, draw: () => this.atlas.draw(pen, 'lanternfloat', x, 157 + Math.sin(this.time + i) - (i % 2) * 3) });
     }
     return out;
   }

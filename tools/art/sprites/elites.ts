@@ -1,5 +1,5 @@
-import { type Colour, R, type Ramp } from '../palette.ts';
-import { Surface } from '../surface.ts';
+import { isSign, placeOf, R, type Ramp, toneAt } from '../palette.ts';
+import { FINE, Surface } from '../surface.ts';
 import { monsters } from './monsters.ts';
 
 /** The colours each of them has taken on over the years. */
@@ -71,48 +71,19 @@ const DYES: Record<string, readonly (readonly [Ramp, Ramp])[]> = {
   ],
 };
 
-/** Half as large again, with corners kept round: three times larger by rule, then every second pixel. */
-function grow(s: Surface): Surface {
-  const at = (x: number, y: number): Colour => s.get(x, y);
-  const big = new Surface(s.w * 3, s.h * 3);
-  for (let y = 0; y < s.h; y++)
-    for (let x = 0; x < s.w; x++) {
-      const [a, b, c, d, e, f, g, h, i] = [-1, 0, 1].flatMap((v) => [-1, 0, 1].map((u) => at(x + u, y + v))) as [
-        Colour,
-        Colour,
-        Colour,
-        Colour,
-        Colour,
-        Colour,
-        Colour,
-        Colour,
-        Colour,
-      ];
-      const [db, bf, dh, hf] = [
-        d === b && d !== h && b !== f,
-        b === f && b !== d && f !== h,
-        d === h && d !== b && h !== f,
-        h === f && d !== h && b !== f,
-      ];
-      const out = [
-        db ? d : e,
-        (db && e !== c) || (bf && e !== a) ? b : e,
-        bf ? f : e,
-        (db && e !== g) || (dh && e !== a) ? d : e,
-        e,
-        (bf && e !== i) || (hf && e !== c) ? f : e,
-        dh ? d : e,
-        (dh && e !== i) || (hf && e !== g) ? h : e,
-        hf ? f : e,
-      ];
-      out.forEach((colour, n) => (big.data[(y * 3 + Math.floor(n / 3)) * big.w + x * 3 + (n % 3)] = colour));
-    }
-  return new Surface(Math.ceil(big.w / 2), Math.ceil(big.h / 2)).fill((x, y) => big.get(x * 2, y * 2) || undefined);
+/** The same creature, half as large again: drawn with three pixels to a unit, and shown with two. */
+function grown(id: string, dyes: readonly (readonly [Ramp, Ramp])[]): Surface {
+  const plain = monsters[id]?.again?.(FINE * 1.5) as Surface;
+  const swap = new Map(dyes);
+  return new Surface(plain.pw / FINE, plain.ph / FINE).dots((x, y) => {
+    const c = plain.at(x, y);
+    if (!(c & 255) || isSign(c)) return c;
+    const [ramp, at] = placeOf(c);
+    const to = swap.get(ramp);
+    return to ? toneAt(to, at) : c;
+  });
 }
 
 export const elites: Record<string, Surface> = Object.fromEntries(
-  Object.entries(DYES).map(([id, dyes]) => {
-    const swap = new Map(dyes.flatMap(([from, to]) => from.map((c, i) => [c, to[i] as Colour] as const)));
-    return [`elite-${id}`, grow((monsters[id] as Surface).map((c) => swap.get(c) ?? c))];
-  }),
+  Object.entries(DYES).map(([id, dyes]) => [`elite-${id}`, grown(id, dyes)]),
 );

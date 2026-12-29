@@ -131,25 +131,30 @@ button {
 }
 button:hover {
   border-image-source: url("../assets/frames/button-hot.png");
+  border-image-repeat: stretch;
 }
 button:active {
   transform: translateY(2px);
 }
 button:disabled {
   border-image-source: url("../assets/frames/button-off.png");
+  border-image-repeat: stretch;
   color: var(--faint);
   cursor: default;
   transform: none;
 }
 button.gold {
   border-image-source: url("../assets/frames/gold.png");
+  border-image-repeat: stretch;
   color: var(--ink);
 }
 button.gold:hover {
   border-image-source: url("../assets/frames/gold-hot.png");
+  border-image-repeat: stretch;
 }
 button.gold:disabled {
   border-image-source: url("../assets/frames/button-off.png");
+  border-image-repeat: stretch;
   color: var(--faint);
 }
 button.wide {
@@ -160,6 +165,7 @@ button.go {
 }
 button.on:not(.slot, .skill, .mark, .bed) {
   border-image-source: url("../assets/frames/inset.png");
+  border-image-repeat: repeat;
   color: var(--gold);
 }
 button:has(> .icon) {

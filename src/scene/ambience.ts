@@ -1,3 +1,4 @@
+import { snap } from './atlas.ts';
 import { ROOM_H, ROOM_W } from './rooms.ts';
 
 interface Mote {
@@ -57,7 +58,9 @@ export class Ambience {
     this.motes.forEach((m, i) => {
       if (air.glow) pen.globalAlpha = Math.max(0, Math.sin(m.t * 0.9 + i)) * 0.9;
       pen.fillStyle = air.colours[i % air.colours.length] as string;
-      pen.fillRect(Math.round(m.x + Math.sin(m.t + i) * air.sway), Math.round(m.y), air.size, 1);
+      // Some are nearer than others.
+      const size = i % 3 ? air.size / 2 : air.size;
+      pen.fillRect(snap(m.x + Math.sin(m.t + i) * air.sway), snap(m.y), size, Math.min(1, size));
     });
     pen.globalAlpha = 1;
   }

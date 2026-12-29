@@ -2,6 +2,7 @@ import { button, el, type Live } from '../core/dom.ts';
 import { ABILITIES } from '../game/content/abilities.ts';
 import { BOSS, REGIONS, TRAITS } from '../game/content/world.ts';
 import type { BuffId } from '../game/state.ts';
+import { boxOf, FINE } from '../scene/atlas.ts';
 import { ROOM_H, ROOM_W } from '../scene/rooms.ts';
 import type { Scene } from '../scene/scene.ts';
 import type { Ui } from './context.ts';
@@ -17,6 +18,7 @@ const BUFFS: Record<BuffId, [string, 'boots-9' | 'house' | 'star' | 'pipe' | 'la
   festival: ['Good spirits after the festival: 20% more experience', 'lantern'],
 };
 const BANNER_TIME = 3200;
+const STEPS = [1.5, 1, 0.75, 0.5] as const;
 
 /** The picture and everything written on it. */
 export class Stage {
@@ -27,6 +29,7 @@ export class Stage {
   private readonly bubble = el('div', 'bubble');
   /** Told by whoever decides what the picture shows. */
   villageShown = (): boolean => false;
+  private scene: Scene | null = null;
   private showing = 0;
   private bubbleTimer = 0;
 
@@ -111,6 +114,7 @@ export class Stage {
   }
 
   attach(scene: Scene): void {
+    this.scene = scene;
     const at = (e: PointerEvent): [number, number] => {
       const r = this.canvas.getBoundingClientRect();
       return [((e.clientX - r.left) / r.width) * ROOM_W, ((e.clientY - r.top) / r.height) * ROOM_H];
@@ -136,7 +140,10 @@ export class Stage {
       this.banner.hidden = true;
       return;
     }
-    this.banner.replaceChildren(icon(banner.icon, 3), el('div', '', el('b', '', banner.title), el('span', '', banner.text)));
+    this.banner.replaceChildren(
+      icon(banner.icon, 4 * 16 > boxOf(banner.icon)[2] * 2 - 1 ? 4 : 2),
+      el('div', '', el('b', '', banner.title), el('span', '', banner.text)),
+    );
     this.banner.hidden = false;
     this.banner.classList.remove('in');
     void this.banner.offsetWidth;
@@ -152,13 +159,20 @@ export class Stage {
     this.bubbleTimer = window.setTimeout(() => (this.bubble.hidden = true), 4200);
   }
 
-  /** Enlarges the picture by whole pixels only, so that it stays sharp. */
+  /**
+   * Enlarges the picture by whole pixels, so that it stays sharp. In between
+   * there is one more size, at one and a half, for which the scene keeps
+   * pictures of its own.
+   */
   fit(width: number, height: number): number {
     const ratio = window.devicePixelRatio || 1;
-    const steps = Math.max(1, Math.floor(Math.min((width * ratio) / ROOM_W, (height * ratio) / ROOM_H)));
-    const wide = (steps * ROOM_W) / ratio;
+    const room = Math.min((width * ratio) / (ROOM_W * FINE), (height * ratio) / (ROOM_H * FINE));
+    const steps = room >= 2 ? Math.floor(room) : (STEPS.find((s) => s <= room) ?? 0.5);
+    this.scene?.resize(steps === 1.5 ? 1.5 : 1);
+    this.canvas.style.imageRendering = steps < 1 ? 'auto' : 'pixelated';
+    const wide = (steps * ROOM_W * FINE) / ratio;
     this.canvas.style.width = `${wide}px`;
-    this.canvas.style.height = `${(steps * ROOM_H) / ratio}px`;
+    this.canvas.style.height = `${(steps * ROOM_H * FINE) / ratio}px`;
     this.node.style.width = `${wide}px`;
     return wide;
   }

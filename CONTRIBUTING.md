@@ -64,9 +64,15 @@ part of the repository, so nobody needs this step just to build the game.
 npm run art -- sheet look.png '^pet-'       # sprites whose name matches, enlarged
 npm run art -- rooms look.png '^field-1$'   # rooms, enlarged
 npm run art -- world look.png               # the map with its marks
+node tools/art/compare.ts look.png '^capling$' 4   # the drawing next to its coarse self
 ```
 
-One palette, light from the upper left, outlines in a dark shade of the thing itself, upright eyes with a glint.
+Everything is drawn in units with the brushes of `tools/art/surface.ts`, at two pixels to a unit. Signs that the page
+shows at half size are drawn once more at one pixel to a unit. So keep to the brushes, and wrap things that only a fine
+picture has room for in `detail`. `shade` gives a surface its material; the materials are in `texture.ts`.
+
+One palette, light from the upper left, outlines in a dark shade of the thing itself, upright eyes with a glint. A ramp
+has five colours and four steps in between, and shading never leaves its ramp: that is what keeps colours clean.
 Always look at the result at full size.
 
 ## Releasing

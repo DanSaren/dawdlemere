@@ -50,6 +50,7 @@
   margin-bottom: -8px;
   padding: 0 0 5px;
   border-image-source: url("../assets/frames/card.png");
+  border-image-repeat: repeat;
   color: var(--faint);
   font-size: 18px;
 }
@@ -58,6 +59,7 @@
 }
 .tabs button.on {
   border-image-source: url("../assets/frames/panel.png");
+  border-image-repeat: repeat;
   color: var(--gold);
 }
 .tabs button:not(.on) .icon {
@@ -87,7 +89,7 @@
   overflow: hidden auto;
   padding: 4px;
   border: 8px solid transparent;
-  border-image: url("../assets/frames/panel.png") 8 fill;
+  border-image: url("../assets/frames/panel.png") 8 fill repeat;
 }
 .panel-body > * + *,
 .page > * + *,
