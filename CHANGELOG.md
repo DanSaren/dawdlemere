@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.2.0
+
+One world. Everything in it now stands in the same light, and the hero finally does some work. Saves go on where they
+were.
+
+- What you wear is what you see: breastplate and pauldrons, tunic, wizard's robe, helm, hood, pointed hat, gloves,
+  boots, cloak, shield and amulet, each in the colour of its tier, in every movement, in the inventory and on the map.
+- The hero acts out every job. Axes are swung with the whole body and get stuck, trees shake and lose leaves, the smith
+  strikes once and taps twice, fish are waited for, fought and landed, pancakes are thrown.
+- Three ways to use a blade, with a wind-up and a follow-through. Every creature moves in its own way, leans back before
+  it strikes, and takes a blow like somebody who has been hit.
+- Every place has its own light, and everybody in it is lit by it. Shadows have the shape of whoever casts them and all
+  fall the same way. People walk behind trees and fences, and grass comes up around their feet.
+- Sixty new things lying about: a picnic, a scarecrow, laundry, a sunken town's chimneys, a snowman with opinions.
+- Butterflies, birds, fireflies, jumping fish, falling leaves, drifting clouds, sunbeams, smoke and wind in the grass.
+- Smoother pictures, at no more work for the computer than before.
+
 ## 2.1.0
 
 The same world, drawn with four times the pixels. Saves go on where they were.

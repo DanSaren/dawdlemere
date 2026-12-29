@@ -12,10 +12,11 @@ import type { Task } from '../../game/state.ts';
 import { bountyGold } from '../../game/systems/combat.ts';
 import { interest, stock } from '../../game/systems/growth.ts';
 import { currentQuest } from '../../game/systems/trade.ts';
-import { sprite } from '../../scene/look.ts';
+import { heroKey, sprite } from '../../scene/look.ts';
 import { roomFor, roomUrl } from '../../scene/rooms.ts';
 import type { PanelBuilder, Ui } from '../context.ts';
 import { icon } from '../icon.ts';
+import { likeness } from '../portrait.ts';
 import { tip } from '../tooltip.ts';
 import { field, region } from '../words.ts';
 import { counter, dark, fact, lessonWords, paper, pip, sameTask, send, tile } from './parts.ts';
@@ -374,8 +375,11 @@ export const mapPanel: PanelBuilder = (ui, live) => {
     ),
     ...PLACES.map((p) => mark(ui, live, p)),
   );
-  const you = icon('hero-down');
-  you.classList.add('you');
+  const you = el('span', 'you');
+  live.watch(
+    () => heroKey(game.state),
+    () => you.replaceChildren(likeness(game.state)),
+  );
   live.watch(
     () => whereIs(ui),
     (place) => {

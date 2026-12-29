@@ -1,5 +1,6 @@
 import { short } from '../core/format.ts';
 import { type Atlas, type SpriteName, snap } from './atlas.ts';
+import { clamp, easeOut } from './motion.ts';
 
 type Colour = 'white' | 'gold' | 'red' | 'green';
 interface Effect {
@@ -8,6 +9,9 @@ interface Effect {
   /** `t` runs from 0 to 1. */
   readonly draw: (pen: CanvasRenderingContext2D, t: number) => void;
 }
+
+/** What is gathered or dropped, next to whoever gathers it. */
+const SMALL = 0.7;
 
 /** Short-lived things on top of the picture: numbers, sparks, thrown bombs. */
 export class Effects {
@@ -26,7 +30,7 @@ export class Effects {
   }
 
   add(life: number, draw: Effect['draw']): void {
-    if (this.list.length < 60) this.list.push({ age: 0, life, draw });
+    if (this.list.length < 70) this.list.push({ age: 0, life, draw });
   }
 
   after(seconds: number, run: () => void): void {
@@ -54,25 +58,71 @@ export class Effects {
     // Three lanes, taken in turn, keep quick hits readable.
     this.lane = (this.lane + 1) % 3;
     const [side, up] = [(this.lane - 1) * 13, this.lane === 1 ? 7 : 0];
-    this.add(0.9, (pen, t) =>
-      this.atlas.number(pen, text, x + side * (0.6 + t * 0.6), y - up - 14 * Math.sqrt(t), colour, t > 0.7 ? (1 - t) / 0.3 : 1),
-    );
+    // Jumps out too large, settles, and only then drifts away.
+    const big = colour === 'gold' ? 1.5 : 1;
+    this.add(0.95, (pen, t) => {
+      const size = big * (t < 0.1 ? 0.6 + t * 9 : 1 + 0.5 * Math.max(0, 1 - (t - 0.1) / 0.14));
+      this.atlas.number(
+        pen,
+        text,
+        x + side * (0.5 + easeOut(t) * 0.6),
+        y - up - 15 * easeOut(t * 1.2),
+        colour,
+        t > 0.72 ? (1 - t) / 0.28 : 1,
+        size,
+      );
+    });
   }
 
   puff(x: number, y: number): void {
-    this.add(0.34, (pen, t) => this.atlas.draw(pen, 'puff', x, y + 4, { frame: Math.min(2, Math.floor(t * 3)) }));
+    this.add(0.42, (pen, t) => {
+      const size = 0.7 + easeOut(t) * 0.5;
+      this.atlas.draw(pen, 'puff', x, y + 4 - t * 3, {
+        frame: Math.min(2, Math.floor(t * 3)),
+        wide: size,
+        tall: size,
+        alpha: t > 0.6 ? (1 - t) * 2.5 : 1,
+      });
+    });
   }
 
   spark(x: number, y: number): void {
-    this.add(0.14, (pen) => this.atlas.draw(pen, 'spark', x, y + 6));
+    const turn = Math.random() * 1.5;
+    this.add(0.18, (pen, t) => {
+      const size = t < 0.35 ? 0.6 + t * 2 : 1.3 * (1 - t);
+      this.atlas.draw(pen, 'spark', x, y + 6 * size, { plain: true, wide: size, tall: size, turn });
+    });
   }
 
-  /** Something small that hops out and up, such as a log or a coin. */
+  /** Something small that hops out, bounces once or twice, and is gone: a log, a coin. */
   pop(name: SpriteName, x: number, y: number, count = 1): void {
-    const drift = (Math.random() - 0.5) * 16;
-    this.add(0.95, (pen, t) => {
-      this.atlas.draw(pen, name, x + drift * t, y - 22 * Math.sin(Math.min(1, t * 1.3) * 1.9) + 4, { alpha: t > 0.75 ? (1 - t) * 4 : 1 });
-      if (count > 1) this.atlas.number(pen, `+${count}`, x + drift * t + 11, y - 26 * Math.sin(Math.min(1, t * 1.3) * 1.9) - 4, 'gold');
+    const drift = (Math.random() - 0.5) * 20;
+    this.add(1.15, (pen, t) => {
+      const s = t * 1.15;
+      // Up and down in three arcs, each lower than the last.
+      const [from, long, high] = s < 0.5 ? [0, 0.5, 24] : s < 0.76 ? [0.5, 0.26, 7] : [0.76, 0.16, 2.4];
+      const u = clamp((s - from) / long);
+      const up = Math.sin(u * Math.PI) * high;
+      const flat = s > 0.48 && s < 0.56 ? 0.2 : 0;
+      const [px, py] = [x + drift * easeOut(s), y + 5 - up];
+      this.atlas.draw(pen, name, px, py, { alpha: t > 0.82 ? (1 - t) / 0.18 : 1, tall: SMALL - flat, wide: SMALL + flat, plain: true });
+      if (count > 1) this.atlas.number(pen, `+${count}`, px + 10, py - 10, 'gold', t > 0.82 ? (1 - t) / 0.18 : 1);
+    });
+  }
+
+  /** Thrown from one place to another, turning over on the way. */
+  toss(name: SpriteName, x0: number, y0: number, x1: number, y1: number, life = 0.5, count = 1): void {
+    this.add(life, (pen, t) =>
+      this.atlas.draw(pen, name, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t - Math.sin(t * Math.PI) * 17 + 6, {
+        turn: (x1 < x0 ? -1 : 1) * t * 6.3,
+        wide: SMALL,
+        tall: SMALL,
+        plain: true,
+      }),
+    );
+    this.after(life, () => {
+      this.spark(x1, y1);
+      this.pop(name, x1, y1, count);
     });
   }
 

@@ -146,7 +146,7 @@
   white-space: nowrap;
 }
 .banner.in {
-  animation: drop 0.28s steps(6);
+  animation: drop 0.42s cubic-bezier(0.2, 1.5, 0.4, 1);
 }
 @keyframes drop {
   from {

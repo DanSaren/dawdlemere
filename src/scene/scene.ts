@@ -1,32 +1,27 @@
 import type { AbilityId } from '../game/content/abilities.ts';
-import { TOOL_IDS, TOOLS, type ToolId } from '../game/content/materials.ts';
 import { RUMOURS, type Spot, spotIn } from '../game/content/secrets.ts';
 import { BUILDINGS, type Building } from '../game/content/village.ts';
 import { FIELDS, type Field, REGIONS, type Region } from '../game/content/world.ts';
 import type { GameEvent } from '../game/events.ts';
 import type { Game } from '../game/game.ts';
+import type { Foe } from '../game/state.ts';
 import { jab } from '../game/systems/combat.ts';
 import { type Gesture, gesture } from '../game/systems/deeds.ts';
 import { harvest } from '../game/systems/farm.ts';
 import { catchWisp, cut, dig, openSpot } from '../game/systems/finds.ts';
 import { Ambience } from './ambience.ts';
-import { type Atlas, FINE, halfAgain, type SpriteName, setGrid, snap } from './atlas.ts';
+import { type Atlas, FINE, halfAgain, isSprite, type SpriteName, setGrid, sheet, snap } from './atlas.ts';
+import { Creature } from './creature.ts';
 import { Effects } from './effects.ts';
-import { abilitySprite, drawHeld, Figure, heroColours, heroKey, itemSprite, sprite, toolSprite, type Way } from './look.ts';
-import { ROOM_H, ROOM_W, ROOMS, type Room, roomFor, roomPicture } from './rooms.ts';
+import { Light, lieOf, shadeOf } from './light.ts';
+import { abilitySprite, itemSprite, sprite, type Way } from './look.ts';
+import { type Cue, easeInOut, Spring } from './motion.ts';
+import { Performer } from './performer.ts';
+import { groundAt, ROOM_H, ROOM_W, ROOMS, type Room, roomFor, roomPicture } from './rooms.ts';
+import { type Space, Stage } from './stage.ts';
 import { type Drawable, VillageView } from './village.ts';
+import { Wildlife } from './wildlife.ts';
 
-interface Creature {
-  x: number;
-  y: number;
-  name: SpriteName;
-  /** Seconds until it is back; 0 while it is there. */
-  away: number;
-  flash: number;
-  lunge: number;
-  beat: number;
-  home: readonly [number, number];
-}
 interface Growth {
   readonly kind: 'tuft' | 'pot';
   readonly x: number;
@@ -34,8 +29,6 @@ interface Growth {
   away: number;
 }
 
-const toolOf = (job: string): ToolId | undefined =>
-  TOOL_IDS.find((t) => (TOOLS[t].jobs as readonly string[]).includes(job === 'forge' ? 'smelt' : job));
 const JOB_SPOT = {
   wood: 'wood',
   mine: 'mine',
@@ -46,12 +39,13 @@ const JOB_SPOT = {
   cook: 'cook',
   brew: 'brew',
 } as const;
-/** Things nobody swings at anything: a rod is held still, a stone is only listened to. */
-const STILL = new Set(['fish', 'cook', 'brew', 'rune']);
 /** Where the hen stands, and where the mere begins, in the picture of the village. */
 const HEN = [88, 55] as const;
 const SHORE = 143;
-const CHIPS: Partial<Record<string, string>> = { wood: '#d6b07a', mine: '#dfe4e2', tend: '#7fb850', smelt: '#f3cd4c', forge: '#f3cd4c' };
+const CHIPS: Partial<Record<string, string>> = { wood: '#d6b07a', mine: '#dfe4e2', tend: '#7fb850' };
+/** How long before the hero tries the next tree, rock or bed. */
+const STAY: Partial<Record<string, number>> = { wood: 24, mine: 24, tend: 5 };
+const WINDY = new Set(['meadow', 'forest', 'hills', 'marsh', 'snow']);
 const BLADES: Partial<Record<string, string>> = { forest: '#9ba850', hills: '#e8a450', marsh: '#5ab8a0', snow: '#cdeaf0' };
 const BOSS_SPOT = [126, 92] as const;
 const CHEST_SPOT = [120, 86] as const;
@@ -78,8 +72,11 @@ export class Scene {
   private readonly effects: Effects;
   private readonly air = new Ambience();
   private readonly village: VillageView;
-  private readonly figure: Figure;
-  private dressed = '';
+  private readonly light = new Light();
+  private readonly wild = new Wildlife();
+  private readonly stage = new Stage();
+  private readonly hero: Performer;
+  private staged: CanvasImageSource | null = null;
 
   private name = '';
   private room: Room = ROOMS.village as Room;
@@ -90,19 +87,8 @@ export class Scene {
   private wanted = '';
 
   private time = 0;
-  private hero = {
-    x: 120,
-    y: 100,
-    way: 'down' as Way,
-    moving: false,
-    step: 0,
-    swing: 0,
-    flash: 0,
-    pose: 0,
-    held: 'spark' as SpriteName,
-    turn: 0,
-  };
-  private petAt = { x: 110, y: 104, left: false };
+  private petAt = { x: 110, y: 104, left: false, pace: 0, hops: 0 };
+  private readonly petBump = new Spring(300, 12);
   private herd: Creature[] = [];
   private target = 0;
   private growths: Growth[] = [];
@@ -110,6 +96,8 @@ export class Scene {
   private shake = 0;
   private stabbed = 0;
   private lag = 0;
+  /** A blow that matters stops the clock for a blink. */
+  private hold = 0;
   private met = -1;
   private spot = 0;
   private arrived = false;
@@ -127,7 +115,8 @@ export class Scene {
     this.game = game;
     this.effects = new Effects(atlas);
     this.village = new VillageView(atlas);
-    this.figure = new Figure(atlas);
+    this.hero = new Performer(atlas, this.effects, this.wild, game);
+    this.hero.struck = (job, cue) => this.landed(job, cue);
     game.on((e) => this.hear(e));
   }
 
@@ -139,15 +128,23 @@ export class Scene {
     this.canvas.height = h;
     this.pen.setTransform(FINE * dots, 0, 0, FINE * dots, 0, 0);
     this.pen.imageSmoothingEnabled = false;
-    this.atlas.dots = dots;
+    this.atlas.adapt(dots, shadeOf(this.room.look));
+    this.light.enter(this.room, FINE * dots);
+    this.staged = null;
     this.enlarged = null;
     setGrid(FINE * dots);
   }
 
+  /** The picture of the room with its light on it, at the size it is shown in. */
   private backdrop(picture: HTMLImageElement): CanvasImageSource {
-    if (this.atlas.dots === 1) return picture;
-    if (this.enlarged?.of !== picture)
-      this.enlarged = { of: picture, canvas: halfAgain(picture, picture.naturalWidth, picture.naturalHeight) };
+    if (this.enlarged?.of !== picture) {
+      const pen = sheet(picture.naturalWidth, picture.naturalHeight);
+      pen.drawImage(picture, 0, 0);
+      pen.scale(FINE, FINE);
+      this.light.bake(pen);
+      const { canvas } = pen;
+      this.enlarged = { of: picture, canvas: this.atlas.size === 1 ? canvas : halfAgain(canvas, canvas.width, canvas.height) };
+    }
     return this.enlarged.canvas;
   }
 
@@ -170,7 +167,7 @@ export class Scene {
     const chest = foe ? foe.y - this.height(foe) / 2 : 0;
     switch (e.type) {
       case 'swing':
-        hero.swing = 0.24;
+        hero.strike();
         break;
       case 'ability':
         this.perform(e.id);
@@ -179,7 +176,8 @@ export class Scene {
         if (!foe) break;
         const { x } = foe;
         effects.after(e.by === 'bomb' || e.by === 'bow' ? THROWN : 0, () => {
-          foe.flash = 0.09;
+          foe.struck(hero.x, e.lucky || e.by === 'bomb');
+          if (e.lucky && !this.calm) this.hold = 0.055;
           if (e.by === 'storm') this.lightning(x, chest);
           effects.number(e.amount, x, chest - 14, e.lucky ? 'gold' : e.by === 'click' ? 'green' : 'white');
           if (e.by === 'blow' || e.by === 'click') effects.spark(x + (Math.random() - 0.5) * 10, chest + (Math.random() - 0.5) * 8);
@@ -188,13 +186,16 @@ export class Scene {
         break;
       }
       case 'hurt':
-        hero.flash = 0.12;
-        if (foe) foe.lunge = 0.22;
-        if (e.heavy) this.shake = 0.35;
+        hero.hurt(e.heavy);
+        foe?.strike(e.heavy);
+        if (e.heavy) {
+          this.shake = 0.35;
+          if (!this.calm) this.hold = 0.07;
+        }
         effects.number(e.amount, hero.x, hero.y - 30, 'red');
         break;
       case 'blocked':
-        if (foe) foe.lunge = 0.22;
+        foe?.strike(e.heavy);
         effects.spark(hero.x + (hero.way === 'left' ? -9 : 9), hero.y - 10);
         effects.ring(hero.x, hero.y - 9, e.heavy ? 24 : 10, '#b3e5f0', 0.35);
         break;
@@ -206,12 +207,12 @@ export class Scene {
       case 'slain':
         if (foe) {
           effects.after(this.lag, () => {
-            effects.puff(foe.x, foe.y);
+            effects.after(0.22, () => effects.puff(foe.x, foe.y));
             if (e.boss)
               for (let i = 0; i < 6; i++)
                 effects.after(i * 0.12, () => effects.puff(foe.x + (Math.random() - 0.5) * 46, foe.y - Math.random() * 40));
             for (let i = 0; i < (e.boss ? 7 : e.elite ? 5 : 2); i++) effects.after(i * 0.06, () => effects.pop('pip', foe.x, foe.y - 6));
-            foe.away = e.boss ? 1e9 : e.elite ? 7 : 4 + Math.random() * 3;
+            foe.fall(e.boss ? 1e9 : e.elite ? 7 : 4 + Math.random() * 3);
           });
           this.lag = 0;
         }
@@ -220,7 +221,8 @@ export class Scene {
         if (!e.melted) effects.pop(itemSprite(e.item), (foe ?? hero).x, (foe ?? hero).y - 8);
         break;
       case 'made':
-        effects.pop(sprite(e.id), hero.x, hero.y - 16, e.count);
+        if (this.jobNow === 'fish') hero.landed(sprite(e.id), e.count);
+        else effects.pop(sprite(e.id), hero.x + (hero.way === 'left' ? 17 : -17), hero.y - 8, e.count);
         break;
       case 'burnt':
         effects.puff(hero.x + (hero.way === 'left' ? -18 : 18), hero.y - 8);
@@ -270,25 +272,61 @@ export class Scene {
 
   /** Holds something up for everyone to see. */
   private lift(name: SpriteName): void {
-    this.hero.held = name;
-    this.hero.pose = 1.7;
-    this.effects.ring(this.hero.x, this.hero.y - 24, 22, '#fdf2a6', 0.9);
+    this.hero.lift(name);
+    this.effects.ring(this.hero.x, this.hero.y - 28, 22, '#fdf2a6', 0.9);
   }
 
   /** An elite takes the place of the one the hero was walking up to. */
   private announce(): void {
     const { foe, effects, game } = this;
     if (!foe || game.state.task.kind !== 'field') return;
-    this.dressFoe(foe, true);
+    foe.elite(true);
     effects.puff(foe.x, foe.y);
     effects.ring(foe.x, foe.y - 14, 46, '#f3cd4c', 0.8);
     this.shake = 0.25;
   }
-  private dressFoe(c: Creature, elite: boolean): void {
+  private get jobNow(): string {
     const { task } = this.game.state;
-    if (task.kind !== 'field') return;
-    const { id } = (FIELDS[task.field] as Field).monster;
-    c.name = sprite(elite ? `elite-${id}` : id);
+    return task.kind === 'forge' ? 'forge' : task.kind === 'job' ? task.job : '';
+  }
+
+  /** A tool has met whatever it was meant for, and that answers. */
+  private landed(job: string, cue: Cue): void {
+    const { hero, effects, wild, stage } = this;
+    const side = hero.way === 'left' ? -1 : 1;
+    const [x, y] = [hero.x + side * 17, hero.y - 8];
+    if (job === 'wood') {
+      effects.chips(x, y, CHIPS.wood as string, 6);
+      const crown = stage.shake(x, hero.y - 6);
+      if (crown) wild.shake(crown[0], crown[1], 2 + Math.floor(Math.random() * 3));
+    } else if (job === 'mine') {
+      effects.chips(x, y, CHIPS.mine as string, 5);
+      effects.spark(x, y);
+    } else if (job === 'smelt' || job === 'forge') {
+      effects.chips(hero.x + side * 20, y - 1, '#fdf2a6', cue === 'hit' ? 8 : 3);
+      if (cue === 'hit') effects.spark(hero.x + side * 20, y);
+    } else if (job === 'tend')
+      effects.chips(
+        hero.x + side * (cue === 'toss' ? 8 : 15),
+        hero.y - (cue === 'toss' ? 14 : 3),
+        CHIPS.tend as string,
+        cue === 'toss' ? 4 : 6,
+      );
+    else if (job === 'cook' && cue === 'toss') {
+      const [px, py] = [hero.x + side * 18, hero.y - 13];
+      effects.add(0.5, (pen, t) => {
+        const high = Math.sin(t * Math.PI) * 17;
+        pen.save();
+        pen.translate(snap(px), snap(py - high));
+        pen.scale(1, Math.cos(t * Math.PI * 2) || 0.1);
+        pen.fillStyle = '#744330';
+        pen.fillRect(-2.5, -1, 5, 2);
+        pen.fillStyle = '#e8a450';
+        pen.fillRect(-2, -1, 4, 1);
+        pen.restore();
+      });
+    } else if (job === 'cook' && cue === 'catch') effects.chips(hero.x + side * 18, hero.y - 13, '#f3cd4c', 3);
+    else if (cue === 'glow') effects.ring(hero.x, hero.y - 32, 18, '#a8e2c0', 0.9);
   }
 
   private lightning(x: number, y: number): void {
@@ -379,7 +417,7 @@ export class Scene {
 
   private height(c: Creature): number {
     const { foe } = this.game.state.act;
-    return c !== this.herd[this.target] ? 18 : foe?.boss ? 46 : foe?.elite ? 30 : 18;
+    return c !== this.foe ? 18 : foe?.boss ? 46 : foe?.elite ? 30 : 18;
   }
 
   // ---- Coming and going
@@ -388,6 +426,11 @@ export class Scene {
     this.name = name;
     this.room = ROOMS[name] as Room;
     this.effects.clear();
+    this.atlas.adapt(this.atlas.size, shadeOf(this.room.look));
+    this.staged = null;
+    this.light.enter(this.room, FINE * this.atlas.size);
+    this.enlarged = null;
+    this.wild.enter(this.room);
     this.air.enter(this.room.look);
     this.growths = [
       ...this.room.tufts.map(([x, y]) => ({ kind: 'tuft' as const, x, y, away: 0 })),
@@ -399,13 +442,9 @@ export class Scene {
     this.strokes = 0;
     const { task } = this.game.state;
     if (task.kind === 'field' && name.startsWith('field'))
-      this.herd = this.room.monsters.map((home) => this.creature((FIELDS[task.field] as Field).monster.id, home));
-    Object.assign(this.hero, { x: this.room.hero[0], y: this.room.hero[1], way: 'down', pose: 0 });
+      this.herd = this.room.monsters.map((home) => new Creature((FIELDS[task.field] as Field).monster.id, home));
+    this.hero.place(...this.room.hero);
     Object.assign(this.petAt, { x: this.hero.x - 12, y: this.hero.y + 2 });
-  }
-
-  private creature(id: string, home: readonly [number, number]): Creature {
-    return { x: home[0], y: home[1], home, name: sprite(id), away: 0, flash: 0, lunge: 0, beat: Math.random() * 6 };
   }
 
   update(dt: number): void {
@@ -434,14 +473,18 @@ export class Scene {
 
     this.effects.update(dt);
     this.air.update(dt);
-    hero.swing = Math.max(0, hero.swing - dt);
-    hero.flash = Math.max(0, hero.flash - dt);
-    hero.turn = Math.max(0, hero.turn - dt);
-    hero.pose = Math.max(0, hero.pose - dt);
+    this.light.update(dt);
+    this.wild.update(dt);
+    this.stage.update(dt);
+    this.petBump.update(dt);
+    this.hold = Math.max(0, this.hold - dt);
     this.shake = Math.max(0, this.shake - dt);
     this.chestOpen = Math.max(0, this.chestOpen - dt);
     if (state.wisp.left > 0) this.wispAt.x = this.wispAt.from > 0 ? (16 - state.wisp.left) * 17 - 10 : 250 - (16 - state.wisp.left) * 17;
-    if (this.name === 'village') this.village.update(dt, state);
+    if (this.name === 'village') {
+      this.village.update(dt, state);
+      this.wild.smoke = this.village.smoke(this.room, state);
+    }
     if (this.hens.length) {
       for (const h of this.hens) {
         h.x += 95 * dt;
@@ -449,32 +492,22 @@ export class Scene {
       }
       this.hens = this.hens.filter((h) => h.x < ROOM_W + 12);
     }
-    if (heroKey(state) !== this.dressed) {
-      this.dressed = heroKey(state);
-      this.figure.dress(...heroColours(state));
-    }
     if (this.name !== name || name === 'village') return;
 
     for (const g of this.growths) g.away = Math.max(0, g.away - dt);
+    const slow = this.hold > 0 ? dt * 0.06 : dt;
     for (const c of this.herd) {
-      c.beat += dt;
-      c.flash = Math.max(0, c.flash - dt);
-      c.lunge = Math.max(0, c.lunge - dt);
       if (c.away > 0) {
         c.away -= dt;
         if (c.away <= 0) {
-          c.away = 0;
-          this.dressFoe(c, false);
-          [c.x, c.y] = c.home;
+          c.arrive();
           this.effects.puff(c.x, c.y);
         }
-      } else if (c !== this.foe || state.act.phase !== 'fight') {
-        // Those left alone potter about their spot.
-        c.x += (c.home[0] + Math.sin(c.beat * 0.5) * 8 - c.x) * dt;
-        c.y += (c.home[1] + Math.sin(c.beat * 0.37) * 4 - c.y) * dt;
       }
+      c.update(slow, c === this.foe && state.act.phase === 'fight', hero.x);
     }
     if (hero.pose <= 0) this.lead(dt);
+    hero.update(slow);
     this.follow(dt);
   }
 
@@ -525,7 +558,7 @@ export class Scene {
       const go = Math.min(1, (pace * dt) / far);
       hero.x += dx * go;
       hero.y += dy * go;
-      hero.step += dt * Math.min(14, 5 + pace / 14);
+      hero.walk(dx * go, dy * go, dt);
       hero.way = Math.abs(dx) > Math.abs(dy) * 0.8 ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down';
     } else {
       hero.way = face;
@@ -543,9 +576,7 @@ export class Scene {
       this.target = there.sort((a, b) => a.near - b.near)[0]?.i ?? 0;
       const c = this.foe as Creature;
       if (c.away > 0) {
-        c.away = 0;
-        this.dressFoe(c, false);
-        [c.x, c.y] = c.home;
+        c.arrive();
         this.effects.puff(c.x, c.y);
       }
     } else if (!boss) this.spot = (this.spot + 1 + Math.floor(Math.random() * (this.room.monsters.length - 1))) % this.room.monsters.length;
@@ -556,69 +587,88 @@ export class Scene {
     const at = boss ? BOSS_SPOT : (this.room.monsters[this.spot] as [number, number]);
     const foe = this.game.state.act.foe;
     const id = boss ? (REGIONS[region] as Region).dungeon.boss.id : (FIELDS[foe?.field ?? 0] as Field).monster.id;
-    this.herd = [this.creature(id, at)];
+    const guest = new Creature(id, at);
+    if (!boss) guest.arrive();
+    this.herd = [guest];
     this.target = 0;
     this.arrived = true;
     if (!boss) this.effects.puff(at[0], at[1]);
   }
 
+  /** Moves on to the next tree, rock or bed now and then. */
   private toil(dt: number): void {
-    const { hero, game } = this;
-    const { task } = game.state;
-    const job = task.kind === 'forge' ? 'forge' : task.kind === 'job' ? task.job : '';
-    const before = Math.floor(this.strokes / 0.8);
+    const stay = STAY[this.jobNow];
     this.strokes += dt;
-    if (job === 'rune' && Math.floor(this.strokes / 1.6) !== Math.floor((this.strokes - dt) / 1.6))
-      this.effects.ring(hero.x, hero.y - 30, 16, '#a8e2c0', 0.9);
-    if (!job || STILL.has(job) || Math.floor(this.strokes / 0.8) === before) return;
-    hero.swing = 0.24;
-    this.effects.after(0.14, () => this.effects.chips(hero.x, hero.y - 20, CHIPS[job] as string));
-    if (this.strokes > (job === 'tend' ? 5 : 24) && job !== 'forge') {
-      this.strokes = 0;
-      this.bench++;
-    }
+    if (!stay || this.strokes < stay) return;
+    this.strokes = 0;
+    this.bench++;
   }
 
   private follow(dt: number): void {
     const { hero, petAt } = this;
     const [dx, dy] = [hero.x - petAt.x, hero.y + 3 - petAt.y];
     const far = Math.hypot(dx, dy);
-    if (far < 17) return;
-    petAt.x += (dx / far) * Math.min(far - 16, 70 * dt);
-    petAt.y += (dy / far) * Math.min(far - 16, 70 * dt);
-    petAt.left = dx < 0;
+    // Hurries when it has fallen behind, and does not stop dead when it arrives.
+    const wanted = far > 17 ? Math.min(95, 18 + (far - 17) * 4) : 0;
+    petAt.pace += (wanted - petAt.pace) * Math.min(1, dt * 7);
+    if (petAt.pace < 1) {
+      petAt.hops = 0;
+      return;
+    }
+    const go = Math.min(far, petAt.pace * dt);
+    petAt.x += (dx / far) * go;
+    petAt.y += (dy / far) * go;
+    petAt.hops += dt * (1.8 + petAt.pace / 45);
+    if (Math.abs(dx) > 2) petAt.left = dx < 0;
   }
 
   // ---- Drawing
 
   draw(): void {
-    const { pen, picture, room, game } = this;
+    const { pen, picture, room, game, light, wild } = this;
     if (!picture) {
       pen.fillStyle = '#15121f';
       pen.fillRect(0, 0, ROOM_W, ROOM_H);
       return;
     }
+    const back = this.backdrop(picture);
+    if (this.staged !== back) {
+      this.staged = back;
+      this.stage.enter(room, back, this.atlas);
+    }
+    const village = this.name === 'village';
     pen.save();
-    if (this.shake > 0 && !this.calm) pen.translate(Math.round(Math.sin(this.time * 70) * 2), Math.round(Math.cos(this.time * 55)));
-    pen.drawImage(this.backdrop(picture), 0, 0, ROOM_W, ROOM_H);
+    if (this.shake > 0 && !this.calm) {
+      const much = (this.shake / 0.35) ** 2 * 2.6;
+      pen.translate(snap(Math.sin(this.time * 61) * much), snap(Math.cos(this.time * 47) * much * 0.7));
+    }
+    pen.drawImage(back, 0, 0, ROOM_W, ROOM_H);
     this.twinkle();
-    const things = this.name === 'village' ? this.village.drawables(pen, room, game.state) : this.cast();
+    wild.water(pen);
+    // First all shadows, on the ground; then everybody, from back to front.
+    if (village) this.village.ground(pen, room, game.state, lieOf(room.look));
+    else this.shadows();
+    const things = village ? this.village.drawables(pen, room, game.state) : this.cast();
+    for (const t of this.stage.inFront(village ? this.village.spaces() : this.spaces())) things.push({ y: t.y, draw: () => t.draw(pen) });
     things.sort((a, b) => a.y - b.y);
     for (const thing of things) thing.draw();
-    for (const h of this.hens) this.atlas.draw(pen, 'hen', h.x, h.y - Math.abs(Math.sin(h.t * 9)) * 4, { flip: true });
+    for (const h of this.hens)
+      this.atlas.draw(pen, 'hen', h.x, h.y - Math.abs(Math.sin(h.t * 9)) * 4, { flip: true, turn: Math.sin(h.t * 9) * 0.12 });
     this.air.draw(pen);
+    wild.air(pen);
+    light.over(pen);
     this.effects.draw(pen);
     if (game.state.wisp.left > 0) {
       const y = this.wispAt.y + Math.sin(this.time * 1.6) * 12;
-      this.atlas.draw(pen, 'wisp', this.wispAt.x, y + 9, { frame: Math.floor(this.time * 7) % 2, flip: this.wispAt.from < 0 });
+      this.atlas.draw(pen, 'wisp', this.wispAt.x, y + 9, { frame: Math.floor(this.time * 7) % 2, flip: this.wispAt.from < 0, plain: true });
     }
     pen.restore();
     if (this.iris > 0) {
-      const { x, y } = this.name === 'village' ? { x: 120, y: 90 } : this.hero;
+      const { x, y } = village ? { x: 120, y: 90 } : this.hero;
       pen.fillStyle = '#15121f';
       pen.beginPath();
       pen.rect(0, 0, ROOM_W, ROOM_H);
-      pen.arc(x, y - 10, Math.max(0, (1 - this.iris) * 250), 0, Math.PI * 2, true);
+      pen.arc(x, y - 10, Math.max(0, (1 - easeInOut(this.iris)) * 250), 0, Math.PI * 2, true);
       pen.fill();
     }
   }
@@ -634,19 +684,53 @@ export class Scene {
     });
   }
 
-  private shadow(x: number, y: number, w: number): void {
-    const { pen } = this;
-    // Darkest where the feet are.
-    for (const [size, dark] of [
-      [1, 0.18],
-      [0.7, 0.24],
-    ] as const) {
-      pen.fillStyle = `rgba(28,23,38,${dark})`;
-      pen.beginPath();
-      pen.ellipse(snap(x), snap(y) - 1, w * size, w * 0.34 * size, 0, 0, Math.PI * 2);
-      pen.fill();
-    }
+  private live(c: Creature): Foe | null {
+    const { act } = this.game.state;
+    return c === this.foe && act.phase === 'fight' && c.there ? act.foe : null;
   }
+
+  /** Everybody who might be standing behind something. */
+  private spaces(): Space[] {
+    const { hero, petAt } = this;
+    const out: Space[] = [[hero.x - 11, hero.x + 11, hero.y - 26, hero.y]];
+    if (this.game.state.pet) out.push([petAt.x - 7, petAt.x + 7, petAt.y - 14, petAt.y]);
+    for (const c of this.herd) if (c.visible) out.push([c.x - 12, c.x + 12, c.y - this.height(c), c.y]);
+    return out;
+  }
+
+  private shadows(): void {
+    const { pen, atlas, room, hero, petAt, game } = this;
+    const lie = lieOf(room.look);
+    for (const c of this.herd) if (c.visible) c.cast(pen, atlas, lie, this.live(c));
+    if (game.state.pet) atlas.cast(pen, sprite(game.state.pet), petAt.x, petAt.y, lie, { alpha: 0.32, flip: petAt.left });
+    for (const g of this.growths) if (g.away <= 0) atlas.cast(pen, this.growth(g), g.x, g.y, lie, { alpha: 0.26 });
+    hero.cast(pen, lie);
+    // Where feet touch the ground it is darkest.
+    pen.fillStyle = 'rgba(20,18,34,.24)';
+    pen.beginPath();
+    this.contact(hero.x, hero.y, 6);
+    for (const c of this.herd) if (c.there) this.contact(c.x, c.y, this.live(c)?.boss ? 24 : c.name.startsWith('elite') ? 12 : 7);
+    pen.fill();
+  }
+  private contact(x: number, y: number, w: number): void {
+    this.pen.moveTo(snap(x) + w, snap(y) - 0.5);
+    this.pen.ellipse(snap(x), snap(y) - 0.5, w, w * 0.3, 0, 0, Math.PI * 2);
+  }
+  private growth(g: Growth): SpriteName {
+    return g.kind === 'pot' ? 'pot' : sprite(`tuft-${this.room.look}`);
+  }
+  /** Grass and snow come up around the feet of whoever stands in them. */
+  private rooted(x: number, y: number, wide: number): void {
+    const foot = `foot-${this.room.look}`;
+    if (isSprite(foot) && groundAt(this.room, x, y - 1) === 'g') this.atlas.draw(this.pen, foot, x, y + 1, { wide });
+  }
+  /** Wind goes over the grass in gusts, from left to right. */
+  private wind = (x: number): ((h: number) => number) => {
+    const { time } = this;
+    const gust = 0.5 + 0.5 * Math.sin(time * 0.45 - x * 0.012);
+    const bend = (0.5 + gust * 1.5) * (0.6 + 0.4 * Math.sin(time * 2.4 - x * 0.06));
+    return (h) => bend * h * h * 1.6;
+  };
 
   /** Everyone and everything on stage, to be sorted by how near they are. */
   private cast(): Drawable[] {
@@ -654,81 +738,164 @@ export class Scene {
     const { state } = game;
     const { act, task } = state;
     const out: Drawable[] = [];
+    const windy = WINDY.has(room.look) && !this.calm;
     for (const g of this.growths)
-      if (g.away <= 0) out.push({ y: g.y, draw: () => atlas.draw(pen, g.kind === 'pot' ? 'pot' : sprite(`tuft-${room.look}`), g.x, g.y) });
+      if (g.away <= 0)
+        out.push({
+          y: g.y,
+          draw: () => atlas.draw(pen, this.growth(g), g.x, g.y, windy && g.kind === 'tuft' ? { sway: this.wind(g.x) } : {}),
+        });
 
     const spot = this.spotHere();
     if (spot) out.push({ y: spot.at[1], draw: () => atlas.draw(pen, sprite(`secret-${spot.spot.tool}`), spot.at[0], spot.at[1]) });
     if (this.name === 'farm') this.beds(out);
-    if (this.name === 'workshop') {
-      const [anvil] = room.work.smith ?? [];
-      if (anvil) out.push({ y: anvil[1] - 12, draw: () => atlas.draw(pen, 'anvil', anvil[0], anvil[1] - 12) });
-      for (const [kind, name] of [
-        ['cook', 'hearth'],
-        ['brew', 'cauldron'],
-      ] as const)
-        for (const [x, y, way] of room.work[kind] ?? [])
-          out.push({
-            y,
-            draw: () =>
-              atlas.draw(pen, name, x + (way === 'left' ? -18 : 18), y, {
-                squash: kind === 'brew' ? 1 : 0.96 + Math.sin(this.time * 9) * 0.05,
-              }),
-          });
-    }
-    if (task.kind === 'dungeon' && this.name.startsWith('hall') && (act.step === 4 || this.chestOpen > 0))
+    if (this.name === 'workshop') this.benches(out);
+    if (task.kind === 'dungeon' && this.name.startsWith('hall') && (act.step === 4 || this.chestOpen > 0)) {
+      // Hops when the lid flies up.
+      const jump = this.chestOpen > 1.3 ? Math.sin(((1.6 - this.chestOpen) / 0.3) * Math.PI) : 0;
       out.push({
         y: CHEST_SPOT[1],
-        draw: () => atlas.draw(pen, 'chest', CHEST_SPOT[0], CHEST_SPOT[1], { frame: this.chestOpen > 0 ? 1 : 0 }),
+        draw: () =>
+          atlas.draw(pen, 'chest', CHEST_SPOT[0], CHEST_SPOT[1] - jump * 3, {
+            frame: this.chestOpen > 0 ? 1 : 0,
+            tall: 1 + jump * 0.12,
+            wide: 1 - jump * 0.08,
+          }),
       });
+    }
 
-    this.herd.forEach((c, i) => {
-      if (c.away > 0) return;
-      const live = i === this.target && act.phase === 'fight' ? act.foe : null;
-      const lunge = Math.sin((c.lunge / 0.22) * Math.PI) * 7;
-      const toward = Math.sign(hero.x - c.x) || -1;
-      const waiting = live?.windup ? Math.round(Math.sin(this.time * 40)) : 0;
-      const asleep = (live?.stun ?? 0) > 0;
-      const squash = live?.windup ? 1.06 : asleep ? 0.94 : 1 + Math.sin(c.beat * (live ? 6 : 3)) * 0.035;
+    for (const c of this.herd) {
+      if (!c.visible) continue;
+      const live = this.live(c);
       out.push({
         y: c.y,
         draw: () => {
-          const x = c.x + lunge * toward + waiting;
-          this.shadow(c.x, c.y, live?.boss ? 28 : c.name.startsWith('elite') ? 15 : 9);
-          atlas.draw(pen, c.name, x, c.y, {
-            squash,
-            flip: !live?.boss && toward > 0 !== c.name.endsWith('thornhog'),
-            ...(c.flash > 0 ? { tint: 'white' as const } : {}),
-          });
+          const x = c.draw(pen, atlas, live, this.calm);
+          if (c.there) this.rooted(c.x, c.y, c.name.startsWith('elite') ? 1.5 : 1);
           if (!live) return;
-          if (live.burn > 0) atlas.draw(pen, 'hearth', x, c.y + 2, { alpha: 0.75, squash: 0.7 + Math.sin(this.time * 14) * 0.08 });
-          if (asleep)
-            for (let s = 0; s < 3; s++)
-              atlas.draw(
-                pen,
-                'spark',
-                x + Math.cos(this.time * 4 + s * 2.1) * 12,
-                c.y - (live.boss ? 56 : live.elite ? 34 : 22) + Math.sin(this.time * 4 + s * 2.1) * 3 + 6,
-                { alpha: 0.9 },
-              );
+          if (live.burn > 0) this.flames(x, c.y);
+          if (live.stun > 0)
+            for (let n = 0; n < 3; n++) {
+              const a = this.time * 4 + n * 2.1;
+              const up = live.boss ? 56 : live.elite ? 34 : 22;
+              atlas.draw(pen, 'spark', x + Math.cos(a) * 11, c.y - up + Math.sin(a) * 3 + 4, {
+                alpha: 0.65 + Math.sin(a) * 0.35,
+                plain: true,
+                wide: 0.7,
+                tall: 0.7,
+              });
+            }
           if (!live.boss && !live.elite) this.bar(c.x, c.y + 3, live.hp / live.max);
         },
       });
-    });
+    }
 
     if (state.pet) {
       const pet = sprite(state.pet);
-      const hop = Math.abs(Math.sin(this.time * (hero.moving ? 9 : 2))) * (hero.moving ? 3 : 1);
+      const p = petAt.hops % 1;
+      const up = petAt.hops ? Math.sin(p * Math.PI) : 0;
+      const tall = petAt.hops ? 0.93 + up * 0.13 : 1 + Math.sin(this.time * 2.6) * 0.022 + this.petBump.x * 0.1;
       out.push({
         y: petAt.y,
+        draw: () =>
+          atlas.draw(pen, pet, petAt.x, petAt.y - up * 4, {
+            tall,
+            wide: 2 - tall,
+            flip: petAt.left !== (pet === 'pet-kettle' || pet === 'pet-lantern'),
+          }),
+      });
+    }
+    out.push({
+      y: hero.y + 0.5,
+      draw: () => {
+        hero.draw(pen);
+        if (act.phase !== 'down') this.rooted(hero.x, hero.y, 1);
+      },
+    });
+    return out;
+  }
+
+  /** Fire licking up from the ground: the hearth without its bowl. */
+  private flames(x: number, y: number): void {
+    const { pen, atlas, time } = this;
+    pen.save();
+    pen.beginPath();
+    pen.rect(x - 14, y - 30, 28, 31);
+    pen.clip();
+    for (const [dx, late] of [
+      [-5, 0],
+      [5, 1.7],
+      [0, 3.1],
+    ] as const)
+      atlas.draw(pen, 'hearth', x + dx, y + 6, {
+        alpha: 0.8,
+        wide: 0.55,
+        tall: 0.85 + Math.sin(time * 13 + late) * 0.13,
+        plain: true,
+        sway: (h) => Math.sin(time * 9 + late - h * 4) * 1.8 * h,
+      });
+    pen.restore();
+  }
+
+  /** Where things are made. Whoever works there reaches over them, so they stand a little nearer. */
+  private benches(out: Drawable[]): void {
+    const { pen, atlas, room, hero } = this;
+    const job = this.jobNow;
+    const [anvil] = room.work.smith ?? [];
+    if (anvil) {
+      const [x, y] = [anvil[0] + 19, anvil[1] + 2];
+      out.push({
+        // The hammer comes down on top of it, whoever stands nearer.
+        y: anvil[1] - 1,
         draw: () => {
-          this.shadow(petAt.x, petAt.y, 5);
-          atlas.draw(pen, pet, petAt.x, petAt.y - hop, { flip: petAt.left !== (pet === 'pet-kettle' || pet === 'pet-lantern') });
+          atlas.cast(pen, 'anvil', x, y, lieOf(room.look), { alpha: 0.3 });
+          atlas.draw(pen, 'anvil', x, y);
+          if (!hero.working || (job !== 'smelt' && job !== 'forge')) return;
+          // The iron on it, still too hot to touch.
+          const heat = 0.75 + Math.sin(this.time * 5) * 0.25;
+          pen.fillStyle = '#e59a42';
+          pen.fillRect(snap(x - 5), y - 16, 9, 1.5);
+          pen.fillStyle = `rgba(253,242,166,${heat})`;
+          pen.fillRect(snap(x - 4), y - 16, 6, 0.5);
         },
       });
     }
-    out.push({ y: hero.y + 0.5, draw: () => this.drawHero() });
-    return out;
+    for (const [kind, name] of [
+      ['cook', 'hearth'],
+      ['brew', 'cauldron'],
+    ] as const)
+      for (const [bx, by, way] of room.work[kind] ?? []) {
+        const x = bx + (way === 'left' ? -18 : 15);
+        const busy = hero.working && job === kind;
+        out.push({
+          y: by - 0.5,
+          draw: () => {
+            atlas.cast(pen, name, x, by, lieOf(room.look), { alpha: 0.3 });
+            if (kind === 'cook') {
+              const flame = Math.sin(this.time * 9) * 0.04 + Math.sin(this.time * 23) * 0.02;
+              atlas.draw(pen, name, x, by, {
+                plain: true,
+                tall: (busy ? 1.04 : 0.94) + flame,
+                sway: (h) => Math.sin(this.time * 8 - h * 4) * 1.4 * Math.max(0, h - 0.3),
+              });
+            } else atlas.draw(pen, name, x, by, {});
+          },
+        });
+        // The ladle goes in at the top: from the rim down the pot is in front of it.
+        if (busy && kind === 'brew')
+          out.push({
+            y: hero.y + 0.6,
+            draw: () => {
+              pen.save();
+              pen.beginPath();
+              pen.rect(x - 14, by - 15, 28, 18);
+              pen.clip();
+              atlas.draw(pen, name, x, by);
+              pen.restore();
+            },
+          });
+        if (busy && Math.random() < 0.12) this.wild.puff(x + (Math.random() - 0.5) * 8, by - 18, 2, 2 + Math.random() * 3, 1.3);
+      }
   }
 
   private bar(x: number, y: number, share: number): void {
@@ -743,54 +910,6 @@ export class Scene {
     pen.fillRect(left + 1, top + 1, Math.ceil(full * 2) / 2, 2);
     pen.fillStyle = '#f08a6c';
     pen.fillRect(left + 1, top + 1, Math.ceil(full * 2) / 2, 0.5);
-  }
-
-  private drawHero(): void {
-    const { pen, atlas, hero, game } = this;
-    const { state } = game;
-    const { act, task, gear } = state;
-    this.shadow(hero.x, hero.y, 7);
-    if (act.phase === 'down') {
-      this.figure.draw(pen, hero.x, hero.y + 3, 'down', { turn: Math.PI / 2 });
-      for (let s = 0; s < 3; s++)
-        atlas.draw(pen, 'spark', hero.x + 6 + Math.cos(this.time * 3 + s * 2.1) * 9, hero.y - 14 + Math.sin(this.time * 3 + s * 2.1) * 3);
-      return;
-    }
-    if (hero.pose > 0) {
-      this.figure.draw(pen, hero.x, hero.y, 'down');
-      atlas.draw(pen, hero.held, hero.x, hero.y - 20 - Math.min(3, (1.7 - hero.pose) * 12));
-      return;
-    }
-    const left = hero.way === 'left';
-    const way: Way = hero.turn > 0 ? ((['down', 'left', 'up', 'right'] as const)[Math.floor(hero.turn * 22) % 4] as Way) : hero.way;
-    const push = hero.swing > 0 && act.phase === 'fight' ? Math.sin((hero.swing / 0.24) * Math.PI) * 5 * (left ? -1 : 1) : 0;
-    const look = { frame: hero.moving ? Math.floor(hero.step) % 4 : 0, ...(hero.flash > 0 ? { tint: 'white' as const } : {}) };
-    const [x, y] = [hero.x + push, hero.y];
-
-    // What is in hand: the weapon in a fight, the tool at work.
-    const job = task.kind === 'forge' ? 'forge' : task.kind === 'job' ? task.job : '';
-    const working = act.phase === 'work' && !hero.moving;
-    const held = act.phase === 'fight' && gear.weapon ? itemSprite(gear.weapon) : working ? this.toolInHand(job) : undefined;
-    const swung = hero.swing > 0 ? 1 - hero.swing / 0.24 : -1;
-    const angle = swung < 0 ? -0.5 : -1.3 + swung * 2.7;
-    const behind = way === 'up';
-    const drawHeldNow = (): void => {
-      if (held && !hero.moving && hero.turn <= 0) drawHeld(atlas, pen, held, x + (left ? -5 : 5), y - 7, angle, left);
-    };
-    if (behind) drawHeldNow();
-    this.figure.draw(pen, x, y, way, look);
-    if (!behind) drawHeldNow();
-    if (act.phase === 'fight' && swung >= 0 && swung < 0.75)
-      atlas.draw(pen, 'slash', x + (left ? -12 : 12), y + 4, { flip: left, alpha: 1 - swung });
-    if (act.shield > 0 && gear.shield) atlas.draw(pen, itemSprite(gear.shield), x + (left ? -7 : 7), y - 1);
-    else if (act.shield > 0) atlas.draw(pen, 'skill-guard', x + (left ? -7 : 7), y - 1);
-    if (working && job === 'fish') this.drawLine(x, y);
-    if (working && (job === 'cook' || job === 'brew')) this.steam(x + (left ? -18 : 18), y - 18);
-  }
-
-  private toolInHand(job: string): SpriteName | undefined {
-    const tool = STILL.has(job) ? undefined : toolOf(job);
-    return tool && toolSprite(tool, this.game.state.tools[tool]);
   }
 
   /** The field behind the houses, as far as it has been dug. */
@@ -830,39 +949,6 @@ export class Scene {
     return spot && at && !this.game.state.spots.includes(spot.room) ? { spot, at } : null;
   }
 
-  private drawLine(x: number, y: number): void {
-    const { pen, hero } = this;
-    const [dx, dy] = hero.way === 'left' ? [-1, 0] : hero.way === 'right' ? [1, 0] : [0, 1];
-    const bob = Math.sin(this.time * 2.2) > 0.9 ? 1 : 0;
-    const [tipX, tipY] = [x + (dx || 0.6) * 13, y - 18];
-    const [endX, endY] = [snap(x + (dx || 0.6) * 24), snap(y + 4 + dy * 14) + bob];
-    pen.strokeStyle = '#7a4f37';
-    pen.beginPath();
-    pen.moveTo(x + dx * 4, y - 7);
-    pen.lineTo(tipX, tipY);
-    pen.stroke();
-    pen.strokeStyle = 'rgba(255,253,240,.7)';
-    pen.beginPath();
-    pen.moveTo(tipX, tipY);
-    pen.quadraticCurveTo(endX, tipY + 4, endX, endY);
-    pen.stroke();
-    pen.fillStyle = '#fffdf0';
-    pen.fillRect(endX - 1, endY - 1, 3, 2);
-    pen.fillStyle = '#b8383c';
-    pen.fillRect(endX - 1, endY + 1, 3, 2);
-  }
-
-  private steam(x: number, y: number): void {
-    const { pen } = this;
-    for (let i = 0; i < 3; i++) {
-      const t = (this.time * 0.5 + i / 3) % 1;
-      pen.globalAlpha = 0.5 * (1 - t);
-      pen.fillStyle = '#fffdf0';
-      pen.fillRect(snap(x + Math.sin(t * 5 + i) * 3), snap(y - t * 16), 1.5, 1.5);
-    }
-    pen.globalAlpha = 1;
-  }
-
   // ---- Pointing at things
 
   /** What lies under a point of the picture, and what happens when it is clicked. */
@@ -897,6 +983,7 @@ export class Scene {
       return () => this.stab();
     if (state.pet && near(this.petAt.x, this.petAt.y - 6, 9))
       return () => {
+        this.petBump.push(9);
         this.effects.pop('skill-vigor', this.petAt.x, this.petAt.y - 10);
         gesture(game, 'pet');
       };

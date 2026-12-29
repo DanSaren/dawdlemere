@@ -18,8 +18,16 @@ export interface Room {
   >;
   readonly plots: Point[];
   readonly glints: Point[];
+  /** What the ground is, eight units to a letter: g grass, p path, w water, h high, f floor. */
+  readonly ground: string[];
+  /** What stands there already, from back to front: its left side, and where it touches the ground. */
+  readonly things: (readonly [name: string, left: number, foot: number])[];
+  readonly ripples: (readonly [x: number, y: number, length: number])[];
+  readonly lights: (readonly [x: number, y: number, size: number])[];
+  readonly steam: Point[];
 }
 export const ROOMS = raw as unknown as Record<string, Room>;
+export const groundAt = (room: Room, x: number, y: number): string => room.ground[Math.floor(y / 8)]?.[Math.floor(x / 8)] ?? 'x';
 export const ROOM_W = 240;
 export const ROOM_H = 160;
 

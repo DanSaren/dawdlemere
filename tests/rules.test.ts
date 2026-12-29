@@ -578,3 +578,19 @@ test('content is complete and consistent', () => {
   assert.equal(curioStars(0), 0);
   assert.equal(curioStars(50), 5);
 });
+
+test('whatever is worn can be seen', () => {
+  const { layers, poses } = JSON.parse(readFileSync(new URL('../src/assets/wardrobe.json', import.meta.url), 'utf8')) as {
+    layers: { slot: string; looks: Record<string, unknown[]> }[];
+    poses: Record<string, number>;
+  };
+  const frames = Object.values(poses).reduce((a, b) => a + b, 0);
+  for (const { looks } of layers) for (const places of Object.values(looks)) assert.equal(places.length, frames);
+  for (const slot of ['head', 'body'] as const)
+    for (const kind of KINDS.filter((k) => KIND[k].slot === slot))
+      assert.ok(
+        layers.some((l) => l.slot === slot && l.looks[kind]?.some(Boolean)),
+        kind,
+      );
+  for (const slot of ['hands', 'feet', 'cloak', 'shield', 'amulet']) assert.ok(layers.some((l) => l.slot === slot));
+});

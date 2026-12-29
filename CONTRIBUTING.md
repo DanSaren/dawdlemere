@@ -65,6 +65,7 @@ npm run art -- sheet look.png '^pet-'       # sprites whose name matches, enlarg
 npm run art -- rooms look.png '^field-1$'   # rooms, enlarged
 npm run art -- world look.png               # the map with its marks
 node tools/art/compare.ts look.png '^capling$' 4   # the drawing next to its coarse self
+node tools/art/dress.ts look.png 3 hero-chop plate@2/helm@2 robe@4/hat@4   # the hero in some gear, frame by frame
 ```
 
 Everything is drawn in units with the brushes of `tools/art/surface.ts`, at two pixels to a unit. Signs that the page
@@ -74,6 +75,16 @@ picture has room for in `detail`. `shade` gives a surface its material; the mate
 One palette, light from the upper left, outlines in a dark shade of the thing itself, upright eyes with a glint. A ramp
 has five colours and four steps in between, and shading never leaves its ramp: that is what keeps colours clean.
 Always look at the result at full size.
+
+**Rooms** are painted from the text maps in `rooms/maps.ts`; what lies about in them is placed in `rooms/decor.ts`, and
+smaller litter strews itself (`rooms/strew.ts`). Props are moved out of the way of anybody who has to walk or work there.
+`SUN` and `SHADES` in `rooms/paint.ts` say where the light comes from and what colour it has. The game lights everybody
+with the same numbers, so never paint a shadow into a sprite.
+
+**The hero** is a set of joints. `sprites/poses.ts` has the places of head, hands and feet for every frame,
+`sprites/outfit.ts` paints each piece of gear on them, one layer at a time, and `src/scene/look.ts` lays the layers worn
+over each other. A new pose is dressed at once, and new gear moves at once. How long each frame lasts, and when the tool
+lands, is in `SCORES` in `src/scene/motion.ts`; how each creature carries itself is in `GAITS`.
 
 ## Releasing
 
