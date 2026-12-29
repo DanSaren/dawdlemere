@@ -21,8 +21,8 @@ export interface Around {
   readonly others: readonly Creature[];
   /** The fight it is in, and how close it has to be to bite. */
   readonly fight: { readonly foe: Foe; readonly contact: number } | null;
-  /** The hero is on the way to this one, and will stop this far from it. */
-  readonly wanted: number | null;
+  /** The hero has picked this one, which does not know it yet. */
+  readonly wanted: boolean;
 }
 
 /**
@@ -40,6 +40,8 @@ export class Creature {
   name: SpriteName;
   /** Beaten already, although the last spell may still be on its way. */
   doomed = false;
+  /** Has felt the first blow of this fight, and knows who it was. */
+  roused = false;
   private readonly id: string;
   private t = Math.random() * 20;
   private vx = 0;
@@ -78,13 +80,14 @@ export class Creature {
   /** Steps out of a cloud of dust, a little too large at first. */
   arrive(): void {
     this.away = this.falling = this.born = this.vx = this.vy = this.lunge = this.shoved = 0;
-    this.doomed = false;
+    this.doomed = this.roused = false;
     [this.x, this.y] = this.home;
     this.goal = this.home;
     this.elite(false);
   }
   /** Has seen the hero, and is not pleased. */
   notice(): void {
+    this.roused = true;
     this.hop = 0.36;
     this.rest = 0;
   }
@@ -161,16 +164,14 @@ export class Creature {
       const at: Point = [hero[0] + by + Math.sin(this.t * 0.9) * 1.6, hero[1] - 0.5 + Math.sin(this.t * 0.63) * 1.2];
       const left = Math.hypot(at[0] - this.x, at[1] - this.y);
       this.steer(at, reach > 0 ? Math.min(230, Math.max(46, (left / Math.max(0.12, reach)) * 1.35)) : 170, 9, dt);
-    } else if (wanted !== null && Math.hypot(hero[0] - this.x, hero[1] - this.y) < 84) {
-      // Somebody is coming. It turns round, and goes to meet them.
-      this.side = Math.sign(hero[0] - this.x) || this.side;
-      const far = Math.abs(hero[0] - this.x);
-      this.steer([far > wanted ? hero[0] - this.side * wanted : this.x, hero[1] - 0.5], this.hop > 0 ? 0 : 34, 6, dt);
+    } else if (wanted && Math.hypot(hero[0] - this.x, hero[1] - this.y) < 44) {
+      // Stands about with no idea of what is behind it.
+      this.steer([this.x, this.y], 0, 5, dt);
     } else this.potter(dt);
 
     if (!fight && !this.doomed) {
       for (const o of others) if (o !== this && o.visible) this.yieldTo([o.x, o.y], 260, dt);
-      if (wanted === null) this.yieldTo(hero, 340, dt);
+      if (!wanted) this.yieldTo(hero, 340, dt);
     }
     this.x = clamp(this.x + this.vx * dt, 10, 230);
     this.y = clamp(this.y + this.vy * dt, 26, 156);

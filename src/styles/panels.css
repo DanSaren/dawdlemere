@@ -371,98 +371,117 @@ button .cost {
 
 .land {
   position: relative;
-  width: 100%;
-  max-width: 368px;
-  margin: 6px auto 14px;
-  overflow: hidden;
+  width: 408px;
+  margin: 6px calc(50% - 204px) calc(14px - 488px * (1 - var(--k, 1)));
+  transform: scale(var(--k, 1));
+  transform-origin: 50% 0;
   background-size: 100% 100%;
   outline: 2px solid var(--ink);
   box-shadow: 0 0 0 6px #5c3a2c;
   image-rendering: pixelated;
 }
+/* On a phone the map gets smaller as a whole, figures and all. */
+.atlas {
+  container-type: inline-size;
+}
+@container (max-width: 407px) {
+  .land {
+    --k: 0.86;
+  }
+}
+@container (max-width: 362px) {
+  .land {
+    --k: 0.78;
+  }
+}
+@container (max-width: 330px) {
+  .land {
+    --k: 0.7;
+  }
+}
+/* A figure on a round base. The base is as wide as the button, and its middle is the place on the map. */
 button.mark {
+  --low: calc(var(--base) * 0.8px + 7px);
   position: absolute;
   z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: calc(var(--base) * 4px + 6px);
   min-height: 0;
-  padding: 0;
+  padding: 0 0 calc(var(--low) - 4px);
   border: 0;
   background: none;
-  transform: translate(-50%, -100%);
+  transform: translate(-50%, calc(var(--low) - 100%));
 }
-.mark > .part {
-  position: static;
+.mark .base {
+  position: absolute;
+  bottom: -2px;
+  left: 0;
+  z-index: -1;
+}
+/* Beds lie flat on it. */
+.mark.farm .figure {
+  margin-bottom: -10px;
+}
+.mark .badge {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+}
+/* In front of the door of a dungeon. */
+.mark .padlock {
+  position: absolute;
+  bottom: calc(var(--low) - 8px);
 }
 .mark .icon {
-  position: absolute;
+  flex: none;
   pointer-events: none;
-}
-.mark .flag {
-  right: -8px;
-  bottom: -6px;
-}
-/* Whoever lives there stands in front, on a shadow of their own. */
-.mark .dweller {
-  bottom: -5px;
-  left: 0;
-}
-.mark .dweller::before {
-  position: absolute;
-  right: -4px;
-  bottom: -1px;
-  z-index: -1;
-  width: 78%;
-  height: 5px;
-  background: rgb(20 32 58 / 40%);
-  border-radius: 50%;
-  content: "";
-}
-.mark .notice {
-  top: -6px;
-  right: -10px;
-}
-.mark .glow {
-  transform: translateX(-50%);
-}
-.mark .rung {
-  top: -8px;
-  right: -4px;
-}
-.mark .mist {
-  bottom: -8px;
-  left: 50%;
-  transform: translateX(-50%);
 }
 .mark:hover {
   z-index: 4;
 }
-/* Four corners round the place that is looked at, fainter round the one pointed at. */
-.mark.on::after,
-.mark:hover::after,
-.mark:focus-visible::after {
-  --c: linear-gradient(#fffdf0, #fffdf0);
-  position: absolute;
-  inset: -8px -8px -10px;
-  background:
-    var(--c) 0 0 / 14px 3px,
-    var(--c) 0 0 / 3px 14px,
-    var(--c) 100% 0 / 14px 3px,
-    var(--c) 100% 0 / 3px 14px,
-    var(--c) 0 100% / 14px 3px,
-    var(--c) 0 100% / 3px 14px,
-    var(--c) 100% 100% / 14px 3px,
-    var(--c) 100% 100% / 3px 14px;
-  background-repeat: no-repeat;
-  filter: drop-shadow(0 2px 0 var(--ink));
-  opacity: 0.55;
-  pointer-events: none;
-  content: "";
+.mark:hover .figure,
+.mark:focus-visible .figure {
+  translate: 0 -3px;
 }
-.mark.on::after {
-  opacity: 1;
+.mark:hover .base,
+.mark:focus-visible .base {
+  filter: brightness(1.12);
+}
+.mark.shut .figure {
+  opacity: 0.9;
+}
+/* A white line round the one that is looked at, and a dark one, or it would be lost in the snow. */
+.mark.on:not(.work) {
+  filter: drop-shadow(2px 0 #fffdf0) drop-shadow(-2px 0 #fffdf0) drop-shadow(0 2px #fffdf0) drop-shadow(0 -2px #fffdf0)
+    drop-shadow(2px 0 var(--ink)) drop-shadow(-2px 0 var(--ink)) drop-shadow(0 2px var(--ink)) drop-shadow(0 -2px var(--ink));
+}
+/* The signboard of a land, and with it everything that can be gathered there. */
+button.mark.work {
+  z-index: 3;
+  flex-direction: row;
+  gap: 3px;
+  width: auto;
+  height: 26px;
+  padding: 0 3px 1px 0;
+  border: 6px solid transparent;
+  border-image: url("../assets/frames/button.png") 8 fill stretch;
+  color: var(--text);
+  font-size: 16px;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
+button.mark.work:hover {
+  border-image-source: url("../assets/frames/button-hot.png");
+}
+button.mark.work.on {
+  border-image-source: url("../assets/frames/gold.png");
+  color: var(--ink);
 }
 .mark.wanted::before {
   position: absolute;
-  bottom: calc(100% + 6px);
+  bottom: calc(100% + 4px);
   left: 50%;
   border: 8px solid transparent;
   border-top: 10px solid var(--gold);
@@ -480,13 +499,14 @@ button.mark {
 .you {
   position: absolute;
   z-index: 3;
+  width: 28px;
+  height: 36px;
   pointer-events: none;
+  filter: drop-shadow(1px 0 #fffdf0) drop-shadow(-1px 0 #fffdf0) drop-shadow(0 -1px #fffdf0);
   transform: translate(-50%, -94%);
   transition:
     left 0.7s cubic-bezier(0.45, 0, 0.2, 1),
     top 0.7s cubic-bezier(0.45, 0, 0.2, 1);
-  width: 28px;
-  height: 36px;
 }
 .you::before {
   position: absolute;
@@ -498,30 +518,6 @@ button.mark {
   background: rgb(20 32 58 / 40%);
   border-radius: 50%;
   content: "";
-}
-.land-name {
-  position: absolute;
-  z-index: 1;
-  font:
-    18px / 1 Title,
-    Georgia,
-    serif;
-  color: #fdf2d0;
-  white-space: nowrap;
-  text-shadow:
-    0 1px 0 #2a1a1e,
-    1px 0 0 #2a1a1e,
-    -1px 0 0 #2a1a1e,
-    0 -1px 0 #2a1a1e,
-    1px 2px 0 rgb(42 26 30 / 70%);
-  pointer-events: none;
-  transform: translate(-50%, 0);
-}
-.cloud {
-  position: absolute;
-  z-index: 1;
-  opacity: 0.94;
-  transform: translate(-50%, -50%);
 }
 .wanted.paper {
   display: flex;

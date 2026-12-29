@@ -1,165 +1,134 @@
 /**
- * The map of the world: five lands around the mere, seen from very high up. The
- * land has a height, and light falls on it from the upper left as it does
- * everywhere else. Places are part of the picture; the game only adds what
- * changes: pennants, creatures, lit doors and clouds.
+ * The map of the world: five lands around the mere. What is painted here is
+ * only the ground, and it keeps quiet: one colour and one pattern to a land, a
+ * plain border, and a few trees where nobody needs the room. Everything that
+ * can be pressed is a figure on a round base (see sprites/mapsigns.ts), and
+ * nothing else on the map looks like that.
  */
-import { boulder, LANDMARKS, peak, roundTree, spruce, willow } from './landmarks.ts';
-import { hash, noise, smooth } from './noise.ts';
-import { alpha, blend, type Colour, INK, R, type Ramp, toneAt, WHITE } from './palette.ts';
+import { boulder, peak, roundTree, spruce, willow } from './landmarks.ts';
+import { hash, noise } from './noise.ts';
+import { alpha, blend, type Colour, INK, R, type Ramp } from './palette.ts';
 import { FINE, Surface, softly } from './surface.ts';
 
-export const MAP_W = 184;
-export const MAP_H = 226;
+export const MAP_W = 204;
+export const MAP_H = 244;
 type Spot = readonly [x: number, y: number];
 
-/** Middle of each land, and how far it reaches: meadow, forest, hills, marsh, snow. */
-const HEARTS: readonly (readonly [number, number, number])[] = [
-  [104, 192, 1.3],
-  [22, 138, 1],
-  [36, 48, 1.06],
-  [158, 122, 0.95],
-  [134, 32, 1.06],
-];
-/** Every place, by the name of its room. */
+/** Where every place stands, by the name of its room. Working ground has a signboard, given by its middle. */
 export const PLACES: Record<string, Spot> = {
-  village: [96, 156],
-  farm: [66, 170],
-  workshop: [130, 158],
-  'field-1': [94, 188],
-  'field-2': [126, 190],
-  'field-3': [156, 184],
-  'hall-1': [168, 212],
-  'work-1': [58, 202],
-  'field-4': [32, 174],
-  'field-5': [18, 146],
-  'field-6': [50, 116],
-  'hall-2': [18, 114],
-  'work-2': [46, 144],
-  'field-7': [58, 86],
-  'field-8': [22, 64],
-  'field-9': [58, 36],
-  'hall-3': [20, 32],
-  'work-3': [56, 61],
-  'field-10': [114, 92],
-  'field-11': [152, 98],
-  'field-12': [164, 130],
-  'hall-4': [164, 160],
-  'work-4': [134, 126],
-  'field-13': [154, 66],
-  'field-14': [118, 66],
-  'field-15': [92, 40],
-  'hall-5': [120, 30],
-  'work-5': [152, 36],
+  village: [102, 133],
+  farm: [102, 163],
+  workshop: [102, 200],
+  'field-1': [34, 232],
+  'field-2': [77, 234],
+  'field-3': [127, 234],
+  'hall-1': [172, 230],
+  'work-1': [34, 197],
+  'field-4': [60, 176],
+  'field-5': [22, 176],
+  'field-6': [60, 140],
+  'hall-2': [21, 141],
+  'work-2': [42, 101.5],
+  'field-7': [62, 84],
+  'field-8': [22, 84],
+  'field-9': [22, 48],
+  'hall-3': [62, 48],
+  'work-3': [42, 10],
+  'field-10': [144, 140],
+  'field-11': [184, 140],
+  'field-12': [184.5, 177],
+  'hall-4': [147.5, 177],
+  'work-4': [162, 102],
+  'field-13': [182, 85],
+  'field-14': [144, 85],
+  'field-15': [172, 46.5],
+  'hall-5': [126, 45],
+  'work-5': [172, 10],
 };
-/** From the middle of a place to the ground it stands on. */
-const FOOT = 10;
-const ROADS: readonly (readonly string[])[] = [
-  ['farm', 'village', 'workshop'],
-  ['village', 'field-1', 'field-2', 'field-3', 'hall-1'],
-  ['work-1', 'field-1'],
-  ['farm', 'field-4', 'field-5', 'hall-2', 'field-6', 'field-7'],
-  ['work-2', 'field-6'],
-  ['field-7', 'work-3', 'field-8', 'hall-3', 'field-9'],
-  ['field-9', 'field-15', 'hall-5'],
-  ['field-7', 'field-10', 'field-11', 'field-12', 'hall-4'],
-  ['work-4', 'field-12'],
-  ['field-11', 'field-13', 'field-14', 'field-15'],
-  ['field-13', 'work-5'],
-];
-/** Where the name of each land is written. */
-export const NAMES: readonly Spot[] = [
-  [106, 214],
-  [30, 191],
-  [38, 3],
-  [140, 142],
-  [150, 4],
-];
-/** Where clouds hang over a land nobody has the road to yet. */
-export const CLOUDS: readonly (readonly Spot[])[] = [
-  [],
-  [
-    [14, 108],
-    [48, 112],
-    [24, 130],
-    [54, 138],
-    [10, 152],
-    [36, 160],
-    [22, 178],
-  ],
-  [
-    [16, 16],
-    [50, 14],
-    [30, 36],
-    [66, 40],
-    [14, 56],
-    [46, 62],
-    [24, 82],
-    [64, 86],
-  ],
-  [
-    [112, 86],
-    [148, 84],
-    [176, 100],
-    [128, 108],
-    [160, 116],
-    [140, 130],
-    [174, 138],
-    [156, 156],
-  ],
-  [
-    [94, 24],
-    [126, 12],
-    [160, 14],
-    [108, 46],
-    [142, 40],
-    [174, 40],
-    [122, 68],
-    [158, 66],
-  ],
-];
-/** Where light falls out of the door of each dungeon. */
-export const DOORS: Record<string, Spot> = Object.fromEntries(
-  Object.entries(LANDMARKS).flatMap(([name, { picture, door }]) => {
-    const at = PLACES[name];
-    return door && at ? [[name, [at[0] - picture.w / 2 + door[0], at[1] + FOOT - picture.h + door[1]] as const]] : [];
-  }),
-);
+/** How much room a place takes up around its spot, in units: to the sides, above and below. */
+export const ROOM = (name: string): readonly [side: number, up: number, down: number] =>
+  name.startsWith('work-') ? [29, 6, 6] : name === 'village' ? [23, 29, 6] : name.startsWith('hall') ? [18, 30, 6] : [17, 26, 6];
 
-const LANDS: readonly Ramp[] = [
-  R.leaf,
-  R.pine,
-  [0x5a3a24ff, 0x8a6228ff, 0xb98a35ff, 0xdcb44eff, 0xf4dc8eff],
-  [0x2f3a2aff, 0x52602fff, 0x76843dff, 0x98a550ff, 0xc4cc78ff],
-  [0x6f8fc0ff, 0x9fbfdeff, 0xc9e0efff, 0xe8f4faff, 0xffffffff],
+/** One way through each land, and one from each land to the next. */
+const ROADS: readonly (readonly (string | Spot)[])[] = [
+  ['village', 'farm', 'workshop'],
+  ['farm', [74, 192], 'field-1', 'field-2', 'field-3', 'hall-1'],
+  ['farm', 'field-4', 'field-5', [41, 158], 'field-6', 'hall-2'],
+  ['field-6', [80, 112], 'field-7', 'field-8', [41, 67], 'field-9', 'hall-3'],
+  ['village', 'field-10', 'field-11', 'field-12', 'hall-4'],
+  ['field-11', [197, 112], 'field-13', 'field-14', 'field-15', 'hall-5'],
 ];
-const CLIFFS: readonly Ramp[] = [R.stone, R.bark, R.bark, R.slate, R.slate];
 
-// ---- Water: the mere, two streams, and pools in the marsh. Each function says how far in one is: 1 at the shore, 0 in the middle.
-
-const MERE = [92, 122, 29, 15] as const;
-const mere = (x: number, y: number): number =>
-  Math.hypot((x - MERE[0]) / MERE[2], (y - MERE[1]) / MERE[3]) + (noise(x, y, 11, 5) - 0.5) * 0.42 + (noise(x, y, 4, 6) - 0.5) * 0.1;
-const STREAMS: readonly (readonly Spot[])[] = [
-  [
-    [112, 124],
-    [124, 142],
-    [146, 144],
-    [149, 160],
-    [168, 178],
-    [166, 194],
-    [150, 204],
-    [146, 226],
-  ],
-  [
-    [76, -4],
-    [77, 24],
-    [80, 50],
-    [82, 72],
-    [84, 92],
-    [88, 112],
-  ],
+const MERE = [101, 84, 19, 13] as const;
+/** Lands are made of the ground around their places, so that a border always runs between two of them. */
+const LAND_OF = (name: string): number => {
+  const [kind, n] = name.split('-') as [string, string | undefined];
+  return n === undefined ? 0 : kind === 'field' ? Math.floor((Number(n) - 1) / 3) : Number(n) - 1;
+};
+const SITES: readonly (readonly [x: number, y: number, land: number])[] = [
+  ...Object.entries(PLACES).flatMap(([name, [x, y]]) =>
+    (name.startsWith('work-') ? [-20, 0, 20] : [-8, 8]).map((dx) => [x + dx, name.startsWith('work-') ? y : y - 6, LAND_OF(name)] as const),
+  ),
+  [101, 84, 0],
+  [101, 98, 0],
+  [204, 206, 0],
+  [80, 8, 2],
+  [80, 40, 2],
+  [112, 8, 4],
+  [150, 206, 0],
 ];
+
+/** The ground of each land: how it lies, in shade, and in the sun. */
+const GROUND: readonly (readonly [plain: Colour, shade: Colour, light: Colour, edge: Colour])[] = [
+  [0x86b655ff, 0x79a94fff, 0x98c463ff, 0x3f6b3bff],
+  [0x3b7460ff, 0x32675aff, 0x478369ff, 0x1b3c42ff],
+  [0xd3a551ff, 0xc5944aff, 0xe0b867ff, 0x74482bff],
+  [0x71859aff, 0x647790ff, 0x8297a6ff, 0x33425eff],
+  [0xe3edf5ff, 0xd0dfecff, 0xf4f9fcff, 0x7089acff],
+];
+
+// ---- A few things that stand about, where they are in nobody's way
+
+type Decor = readonly [what: 'tree' | 'spruce' | 'white' | 'willow' | 'rock' | 'mesa' | 'peak', x: number, foot: number];
+const DECOR: readonly Decor[] = [
+  ['tree', 8, 214],
+  ['tree', 57, 215],
+  ['tree', 129, 208],
+  ['tree', 139, 212],
+  ['tree', 197, 204],
+  ['spruce', 42, 124],
+  ['spruce', 37, 129],
+  ['spruce', 4, 118],
+  ['spruce', 42, 184],
+  ['spruce', 80, 160],
+  ['spruce', 4, 162],
+  ['mesa', 92, 24],
+  ['rock', 41, 82],
+  ['rock', 6, 63],
+  ['rock', 80, 66],
+  ['willow', 162, 158],
+  ['willow', 200, 158],
+  ['willow', 125, 110],
+  ['peak', 106, 36],
+  ['peak', 146, 30],
+  ['peak', 198, 40],
+  ['white', 200, 66],
+  ['white', 195, 62],
+  ['white', 148, 60],
+  ['white', 163, 84],
+];
+const STANDS: Record<Decor[0], (v: number) => Surface> = {
+  tree: (v) => roundTree(R.leaf, v),
+  spruce: (v) => spruce(false, v),
+  white: (v) => spruce(true, v),
+  willow: (v) => willow(v),
+  rock: (v) => boulder(R.bark, false, v),
+  mesa: (v) => peak(20, 17, R.copper, 0, v),
+  peak: (v) => peak(26, 23, R.slate, 0.6, v),
+};
+/** Takes part of the strength out of a picture, so that it stays behind what matters. */
+const quiet = (s: Surface, ground: Colour): Surface => s.map((c) => blend(c, ground, 0.24));
+
 /** Points along a line, rounded at the corners. */
 const flowing = (points: readonly Spot[]): Spot[] => {
   const out: Spot[] = [];
@@ -170,7 +139,7 @@ const flowing = (points: readonly Spot[]): Spot[] => {
       Spot,
       Spot,
     ];
-    const steps = Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) * 1.5);
+    const steps = Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) * 2);
     for (let s = 0; s < steps; s++) {
       const t = s / steps;
       const at = (k: 0 | 1): number =>
@@ -200,321 +169,259 @@ const farFrom = (points: readonly Spot[], most: number): Float32Array => {
   return out;
 };
 
-export function paintWorld(): Surface {
-  return softly(paint);
+/** The sheet the map is drawn on, where nobody has been yet. */
+const paper = (i: number, j: number): Colour => {
+  const [x, y] = [i / FINE, j / FINE];
+  const v = noise(x, y, 26, 5) * 0.75 + noise(x, y, 7, 6) * 0.25;
+  return v > 0.56 ? 0xead8b0ff : v > 0.4 ? 0xe6d3a8ff : 0xe1cd9fff;
+};
+const SEPIA = 0x8a6a48ff;
+
+/** The world as it is known when this many lands are open: the rest is still empty paper. */
+export function paintWorlds(): Surface[] {
+  return softly(() => {
+    const whole = paint();
+    return [1, 2, 3, 4, 5].map((known) => {
+      const s = new Surface(MAP_W, MAP_H, FINE);
+      const { picture, land } = whole;
+      const plants = DECOR.filter(
+        ([, x, foot]) => (land[Math.round((foot - 1) * FINE) * MAP_W * FINE + Math.round(x * FINE)] as number) < known,
+      );
+      const [w, h] = [s.pw, s.ph];
+      const isKnown = (i: number, j: number): boolean =>
+        (land[Math.max(0, Math.min(h - 1, j)) * w + Math.max(0, Math.min(w - 1, i))] as number) < known;
+      s.dots((i, j) => (isKnown(i, j) ? picture.at(i, j) : paper(i, j)));
+      if (known === 5) return plant(s, land, plants);
+      // The paint ends in a dry edge, and in front of it runs a line in ink.
+      s.dots((i, j) => {
+        if (isKnown(i, j)) return undefined;
+        let near = 9;
+        for (let dy = -6; dy <= 6; dy++)
+          for (let dx = -6; dx <= 6; dx++) if (isKnown(i + dx, j + dy)) near = Math.min(near, Math.hypot(dx, dy));
+        return near < 2 ? alpha(0x4a3024ff, 0.9) : near < 6 ? alpha(SEPIA, 0.22) : undefined;
+      });
+      sketch(s, isKnown);
+      return plant(s, land, plants);
+    });
+  });
 }
-function paint(): Surface {
+
+/** What travellers tell about the lands beyond: hills, waves and firs, in thin ink. */
+function sketch(s: Surface, isKnown: (i: number, j: number) => boolean): void {
+  const ink = alpha(SEPIA, 0.55);
+  const line = (points: readonly Spot[]): void => {
+    for (let i = 1; i < points.length; i++) {
+      const [[a, b], [c, d]] = [points[i - 1], points[i]] as [Spot, Spot];
+      s.line(a, b, c, d, ink, 0.5);
+    }
+  };
+  const free = (x: number, y: number): boolean =>
+    [-9, 0, 9].every((dx) => [-8, 0, 4].every((dy) => !isKnown((x + dx) * FINE, (y + dy) * FINE)));
+  const signs: readonly (readonly [kind: number, x: number, y: number])[] = [
+    [1, 20, 126],
+    [1, 58, 132],
+    [1, 38, 158],
+    [1, 16, 178],
+    [2, 24, 34],
+    [2, 60, 44],
+    [2, 34, 72],
+    [2, 66, 82],
+    [3, 150, 122],
+    [3, 180, 142],
+    [3, 146, 164],
+    [3, 182, 182],
+    [4, 128, 32],
+    [4, 168, 36],
+    [4, 146, 68],
+    [4, 186, 74],
+  ];
+  for (const [kind, x, y] of signs) {
+    if (!free(x, y)) continue;
+    if (kind === 1)
+      for (const [dx, dy] of [
+        [-4, 0],
+        [3, 2],
+      ] as const)
+        line([
+          [x + dx, y + dy + 2],
+          [x + dx, y + dy],
+          [x + dx - 3, y + dy],
+          [x + dx, y + dy - 7],
+          [x + dx + 3, y + dy],
+          [x + dx, y + dy],
+        ]);
+    else if (kind === 3)
+      for (const dy of [0, 4])
+        line([
+          [x - 8 + dy, y + dy],
+          [x - 5 + dy, y + dy - 2],
+          [x - 2 + dy, y + dy],
+          [x + 1 + dy, y + dy - 2],
+          [x + 4 + dy, y + dy],
+        ]);
+    else {
+      const tall = kind === 4 ? 10 : 6;
+      line([
+        [x - 9, y + 2],
+        [x - 2, y + 2 - tall],
+        [x + 5, y + 2],
+      ]);
+      line([
+        [x + 1, y - 2],
+        [x + 4, y - 1 - tall / 2],
+        [x + 9, y + 2],
+      ]);
+      if (kind === 4)
+        line([
+          [x - 5, y - 4],
+          [x - 3, y - 3],
+          [x - 1.5, y - 5],
+          [x + 0.5, y - 4],
+        ]);
+    }
+  }
+}
+
+function paint(): { picture: Surface; land: Uint8Array } {
   const s = new Surface(MAP_W, MAP_H, FINE);
   const [w, h] = [s.pw, s.ph];
   const at = (i: number, j: number): number => Math.max(0, Math.min(h - 1, j)) * w + Math.max(0, Math.min(w - 1, i));
 
-  // ---- Roads first, because the land makes way for them
-  const roads: Spot[] = [];
-  for (const road of ROADS)
-    for (let i = 1; i < road.length; i++) {
-      const [a, b] = [PLACES[road[i - 1] as string], PLACES[road[i] as string]] as [Spot, Spot];
-      const [ax, ay, bx, by] = [a[0], a[1] + FOOT + 1, b[0], b[1] + FOOT + 1];
-      const far = Math.hypot(bx - ax, by - ay);
-      const bend = (hash(ax, by, 1) - 0.5) * Math.min(14, far * 0.4);
-      for (let t = 0; t <= far * 2; t++) {
-        const u = t / (far * 2);
-        const off = Math.sin(u * Math.PI) * bend + Math.sin(u * far * 0.35) * 0.8 * Math.sin(u * Math.PI);
-        roads.push([ax + (bx - ax) * u - ((by - ay) / far) * off, ay + (by - ay) * u + ((bx - ax) / far) * off]);
-      }
-    }
-  const road = farFrom(roads, 9);
-  const stream = farFrom(STREAMS.flatMap(flowing), 9);
-  const spots = Object.values(PLACES);
-
-  // ---- What land it is, how high, and how wet
+  // ---- Whose land it is, and how far it is to the next
   const land = new Uint8Array(w * h);
-  const high = new Float32Array(w * h);
+  const border = new Float32Array(w * h);
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      const [x, y] = [i / FINE, j / FINE];
+      const [wx, wy] = [x + (noise(x, y, 13, 3) - 0.5) * 11, y + (noise(x, y, 13, 4) - 0.5) * 11];
+      const near = [1e9, 1e9, 1e9, 1e9, 1e9];
+      for (const [sx, sy, l] of SITES) near[l] = Math.min(near[l] as number, Math.hypot(wx - sx, wy - sy));
+      const mine = near.indexOf(Math.min(...near));
+      land[j * w + i] = mine;
+      border[j * w + i] = (Math.min(...near.filter((_, l) => l !== mine)) - (near[mine] as number)) / 2;
+    }
+
+  // ---- Water: the mere, the brook that feeds it, and still pools in the marsh
+  const brook = farFrom(
+    flowing([
+      [98, -4],
+      [93, 18],
+      [97, 40],
+      [95, 58],
+      [100, 76],
+    ]),
+    6,
+  );
+  const mere = (x: number, y: number): number =>
+    Math.hypot((x - MERE[0]) / MERE[2], (y - MERE[1]) / MERE[3]) + (noise(x, y, 9, 5) - 0.5) * 0.3;
+  const spots = Object.entries(PLACES).map(([name, [x, y]]) => [x, y, ...ROOM(name)] as const);
   const wet = new Float32Array(w * h);
-  const heightAt = (x: number, y: number): number => {
-    const [wx, wy] = [x + (noise(x, y, 19, 3) - 0.5) * 34, y + (noise(x, y, 19, 4) - 0.5) * 34];
-    const pull = HEARTS.map(([hx, hy, reach]) => Math.exp(-((Math.hypot(wx - hx, wy - hy) / reach) ** 2) / 900));
-    const sum = pull.reduce((a, b) => a + b, 1e-9);
-    const rough = noise(x, y, 15, 21) * 0.65 + noise(x, y, 6.5, 22) * 0.35;
-    // Hills and snow go up in steps; the rest rolls.
-    const steps = (v: number, size: number): number => {
-      const n = Math.floor(v / size);
-      return (n + smooth(Math.min(1, Math.max(0, (v / size - n - 0.36) / 0.2)))) * size;
-    };
-    const heights = [2 + rough * 5, 4 + rough * 7, steps(5 + rough * 21, 5.5), 1 + rough * 3.4, steps(8 + rough * 20, 6)];
-    return heights.reduce((total, v, i) => total + (v * (pull[i] as number)) / sum, 0);
-  };
-  const level = spots.map(([x, y]) => heightAt(x, y + 4));
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) {
       const [x, y] = [i / FINE, j / FINE];
       const n = j * w + i;
-      // The border between two lands is ragged, and grass of one grows into the other.
-      const [wx, wy] = [
-        x + (noise(x, y, 17, 3) - 0.5) * 32 + (noise(x, y, 1.6, 13) - 0.5) * 9,
-        y + (noise(x, y, 17, 4) - 0.5) * 32 + (noise(x, y, 1.6, 14) - 0.5) * 9,
-      ];
-      const near = HEARTS.map(([hx, hy, reach]) => Math.hypot(wx - hx, wy - hy) / reach);
-      land[n] = near.indexOf(Math.min(...near));
-      let up = heightAt(x, y);
-      // Every place has a piece of level ground, and so have the roads.
-      spots.forEach(([px, py], k) => {
-        const d = Math.hypot((x - px) / 19, (y - py - 3) / 14);
-        if (d < 1.35) up += ((level[k] as number) - up) * (1 - smooth(Math.max(0, (d - 0.75) / 0.6)));
-      });
-      const shore = mere(x, y);
-      const brook = (stream[n] as number) / (1.7 + noise(x, y, 9, 31) * 0.9);
-      const pool =
-        land[n] === 3 && spots.every(([px, py]) => Math.hypot(px - x, (py + 3 - y) * 1.3) > 15) ? 1.9 - noise(x, y * 1.5, 11, 41) * 1.5 : 9;
-      wet[n] = Math.min(shore, brook, (road[n] as number) < 3 ? 9 : pool);
-      if (wet[n] < 1.5) up = Math.min(up, 1 + Math.max(0, wet[n] - 1) * 6);
-      high[n] = up;
+      let depth = Math.min(mere(x, y), 0.55 + (brook[n] as number) / 4.4);
+      if (land[n] === 3) {
+        // Pools lie between the places, never under them.
+        const clear = Math.min(...spots.map(([px, py, side]) => Math.hypot((px - x) / (side + 1), (py - y) / 10)));
+        const pool = 1.62 - noise(x, y * 1.7, 13, 41) * 1.1;
+        if (clear > 1 && (border[n] as number) > 2.5) depth = Math.min(depth, Math.max(pool, 1.9 - clear * 0.7));
+      }
+      wet[n] = depth;
     }
 
-  // ---- Light on the land
+  // ---- The ground: one colour, large soft patches, and a pattern that says which land this is
+  const pattern = (which: number, x: number, y: number, i: number, j: number): number => {
+    // Small marks on a loose grid, each drawn with a few pixels.
+    const mark = (gx: number, gy: number, seed: number, some: number): readonly [number, number] | null => {
+      const [cx, cy] = [Math.floor(i / gx), Math.floor(j / gy)];
+      if (hash(cx, cy, seed) > some) return null;
+      return [i - cx * gx - Math.floor(hash(cx, cy, seed + 1) * (gx - 8)), j - cy * gy - Math.floor(hash(cx, cy, seed + 2) * (gy - 6))];
+    };
+    if (which === 0) {
+      const m = mark(22, 18, 11, 0.5);
+      return m && ((m[0] === 0 && m[1] >= 1 && m[1] <= 3) || (m[0] === 3 && m[1] >= 0 && m[1] <= 3)) ? -1 : 0;
+    }
+    if (which === 1) {
+      const m = mark(16, 14, 21, 0.6);
+      return m && m[0] >= 0 && m[0] < 4 && m[1] >= 0 && m[1] < 2 ? (m[1] === 0 ? 1 : -1) : 0;
+    }
+    if (which === 2) {
+      // Lines of equal height, as on every map of hills.
+      const high = noise(x, y, 24, 31) * 5.5;
+      return high - Math.floor(high) < 0.07 ? -1.3 : 0;
+    }
+    if (which === 3) {
+      const m = mark(24, 12, 41, 0.5);
+      return m && m[1] === 0 && m[0] >= 0 && m[0] < 7 ? 1.2 : 0;
+    }
+    const m = mark(30, 18, 51, 0.5);
+    return m && m[0] >= 0 && m[0] < 9 && m[1] === (m[0] < 2 || m[0] > 6 ? 1 : 0) ? -1.4 : 0;
+  };
   const ground = (i: number, j: number): Colour => {
     const n = at(i, j);
     const [x, y] = [i / FINE, j / FINE];
     const which = land[n] as number;
-    const ramp = LANDS[which] as Ramp;
-    const here = high[n] as number;
-    // A step down towards us is a cliff, and shows its rock.
-    const drop = here - (high[at(i, j + 3)] as number);
-    const above = (high[at(i, j - 3)] as number) - here;
-    if (above > 1.15 && which !== 0) {
-      const rock = CLIFFS[which] as Ramp;
-      const crack = noise(x, y * 0.35, 1.1, 51) - 0.5;
-      const layer = Math.sin(y * 3.1 + noise(x, y, 7, 52) * 5) * 0.3;
-      return toneAt(rock, 1.7 + crack * 2.2 + layer + (above > 2.2 ? 0.4 : 0));
-    }
-    const slope = here - (high[at(i - 3, j - 3)] as number);
-    const rolling = here - (high[at(i - 12, j - 9)] as number);
-    // Whatever is higher up towards the light keeps it away.
-    let dark = 0;
-    for (let d = 2; d < 20; d += 2)
-      if ((high[at(i - Math.round(d * 0.95), j - Math.round(d * 0.5))] as number) - here > d * 0.36) dark = Math.max(dark, 1 - d / 26);
-    const speck = noise(x, y, 1.3, 61) - 0.5;
-    const patch = noise(x, y, 9, 62) - 0.5;
-    let tone = (which === 4 ? 2.9 : 2.35) + slope * 0.5 + rolling * 0.12 + patch * 0.9 + speck * 0.55 - dark * 0.9;
-    if (drop > 1.15 && which) tone += 0.9;
-    if (which === 1) tone -= 0.25;
-    const colour = toneAt(ramp, Math.max(0.4, Math.min(3.8, tone)));
-    // Blades, flowers and flakes, a few of each.
-    const roll = hash(i, j >> 1, 63);
-    if (roll > 0.982 && !dark) return toneAt(ramp, Math.min(4, tone + 1));
-    if (which === 0 && roll < 0.0045) return hash(i, j, 64) > 0.5 ? R.gold[4] : R.pink[4];
-    return colour;
+    const [plain, shade, light, edge] = GROUND[which] as (typeof GROUND)[number];
+    const patch = noise(x, y, 21, 62) + (noise(x, y, 5, 63) - 0.5) * 0.12;
+    const base = patch > 0.6 ? light : patch < 0.38 ? shade : plain;
+    const by = border[n] as number;
+    if (by < 0.75) return blend(plain, edge, 0.8);
+    if (by < 2.25) return blend(plain, edge, 0.24);
+    const mark = pattern(which, x, y, i, j);
+    return mark > 0 ? blend(base, light, Math.min(1, mark * 0.7)) : mark < 0 ? blend(base, edge, -mark * 0.17) : base;
   };
   s.dots((i, j) => {
     const n = j * w + i;
     const depth = wet[n] as number;
-    if (depth >= 1.24) return ground(i, j);
-    const [x, y] = [i / FINE, j / FINE];
     const which = land[n] as number;
-    const inMere = mere(x, y) < 1;
-    if (depth >= 1) {
-      // The bank: sand by the mere, earth by a brook, ice up north.
-      if (depth > 1.12) return blend(ground(i, j), which === 4 ? R.ice[1] : R.wood[1], 0.42);
-      return which === 4
-        ? R.ice[4]
-        : inMere || mere(x, y) < 1.2
-          ? toneAt(R.cream, 2.4 + noise(x, y, 2, 71))
-          : toneAt(which === 3 ? R.moss : R.cream, 1.4);
-    }
-    const ramp = which === 3 && !inMere && mere(x, y) > 1.15 ? R.teal : R.blue;
-    // The bank throws its shadow on the water below it.
-    if ((wet[at(i, j - 2)] as number) >= 1) return ramp[0];
-    if (depth > 0.93) return ramp[4];
-    if ((wet[at(i, j - 4)] as number) >= 1) return ramp[1];
-    const wave = noise(x * 0.8, y * 3.2, 5, 72);
-    const deep = (inMere ? 1 + depth * 1.75 : 2.2) + (noise(x, y, 8, 73) - 0.5) * 0.5;
-    if (wave > 0.72 && noise(x * 0.8, (y - 0.5) * 3.2, 5, 72) <= 0.72) return toneAt(ramp, deep + 1.4);
-    return toneAt(ramp, deep + (wave > 0.6 ? 0.4 : 0));
+    if (depth >= 1.16) return ground(i, j);
+    const [x, y] = [i / FINE, j / FINE];
+    const marsh = which === 3 && mere(x, y) > 1.2;
+    if (depth >= 1) return marsh ? 0x57698aff : which === 4 ? R.ice[3] : R.cream[2];
+    const ramp: Ramp = marsh ? R.teal : R.blue;
+    if ((wet[at(i, j - 2)] as number) >= 1) return ramp[1];
+    if (depth > 0.88) return blend(ramp[3], ramp[2], 0.3);
+    const wave = noise(x * 0.7, y * 3, 6, 72);
+    return wave > 0.74 && !marsh ? ramp[3] : ramp[2];
   });
 
-  // ---- Roads, worn into the ground, and bridges where they meet water
-  const sand: readonly Ramp[] = [R.cream, R.wood, R.cream, R.stone, R.ice];
+  // ---- Roads: one plain, pale line from place to place
+  const roads = ROADS.flatMap((way) => flowing(way.map((p) => (typeof p === 'string' ? (PLACES[p] as Spot) : p))));
+  const road = farFrom(roads, 6);
   s.dots((i, j) => {
-    const n = j * w + i;
-    const [x, y] = [i / FINE, j / FINE];
-    const d = (road[n] as number) + (noise(x, y, 2.2, 81) - 0.5) * 0.9;
-    if (d > 2.4 || (wet[n] as number) < 1.05) return undefined;
-    const which = land[n] as number;
-    if (d > 1.75) return alpha(INK, 0.2);
-    const ramp = sand[which] as Ramp;
-    const base = which === 1 ? 2.7 : which === 4 ? 1.4 : which === 3 ? 2.5 : 2.2;
-    const under = (road[at(i, j - 2)] as number) > 1.6 ? -0.8 : 0;
-    return toneAt(ramp, base + under + (noise(x, y, 1.1, 82) - 0.5) * 1.1 + (d < 0.7 ? 0.35 : 0));
-  });
-  const crossings = roads.filter(([x, y]) => (wet[at(Math.round(x * FINE), Math.round(y * FINE))] as number) < 1.12);
-  for (const [x, y] of crossings) s.rect(Math.round(x * 2) / 2 - 1.5, Math.round(y * 2) / 2 + 1, 3.5, 1.5, alpha(INK, 0.4));
-  crossings.forEach(([x, y], k) => {
-    s.rect(Math.round(x * 2) / 2 - 1.5, Math.round(y * 2) / 2 - 1.5, 3, 3, k % 3 ? R.wood[3] : R.wood[2]);
-  });
-  crossings.forEach(([x, y], k) => {
-    if (k % 4) return;
-    s.rect(Math.round(x * 2) / 2 - 1.5, Math.round(y * 2) / 2 - 2, 0.5, 1.5, R.wood[1]).rect(
-      Math.round(x * 2) / 2 + 1.5,
-      Math.round(y * 2) / 2,
-      0.5,
-      1.5,
-      R.wood[1],
-    );
+    const d = (road[j * w + i] as number) + (noise(i / FINE, j / FINE, 3, 81) - 0.5) * 0.5;
+    if (d > 2) return undefined;
+    const which = land[j * w + i] as number;
+    if (d > 1.45) return alpha(GROUND[which]?.[3] ?? INK, 0.5);
+    const pale = which === 4 ? 0xb9cadcff : which === 2 ? 0xf0d9a4ff : which === 1 ? 0xb9a883ff : which === 3 ? 0xc3c3b4ff : 0xe9d9a9ff;
+    return pale;
   });
 
-  // ---- Everything that stands up, from back to front, each with its shadow
-  interface Thing {
-    readonly picture: Surface;
-    readonly x: number;
-    readonly foot: number;
-    readonly place?: boolean;
-  }
-  const things: Thing[] = Object.entries(LANDMARKS).map(([name, { picture }]) => {
-    const [x, y] = PLACES[name] as Spot;
-    return { picture, x, foot: y + FOOT, place: true };
-  });
-  const taken = (x: number, foot: number, half: number, tall: number): boolean =>
-    things.some(
-      (t) => t.place && Math.abs(t.x - x) < t.picture.w / 2 + half - 1 && foot > t.foot - t.picture.h * 0.55 && foot - tall < t.foot + 3,
-    );
-  const firm = (x: number, y: number, gap: number): boolean => {
-    const n = at(Math.round(x * FINE), Math.round(y * FINE));
-    return (
-      (wet[n] as number) > 1.3 && (road[n] as number) > gap && (wet[at(Math.round(x * FINE), Math.round((y + 2) * FINE))] as number) > 1.25
-    );
-  };
-  // Mountains: along the upper edge, and wherever else there is room for something that large.
-  const RANGE: readonly (readonly [x: number, foot: number, w: number, h: number, snow: number])[] = [
-    [172, 26, 34, 30, 0.6],
-    [140, 14, 30, 22, 0.62],
-    [98, 13, 28, 20, 0.55],
-    [178, 52, 26, 25, 0.5],
-    [176, 78, 22, 19, 0.45],
-    [134, 48, 20, 17, 0.45],
-    [40, 14, 26, 18, 0],
-    [66, 12, 20, 14, 0],
-    [4, 16, 22, 20, 0],
-    [2, 52, 20, 20, 0],
-    [40, 48, 16, 14, 0],
-    [36, 82, 18, 15, 0],
-    [4, 88, 18, 16, 0],
-    [78, 62, 14, 12, 0],
-  ];
-  RANGE.forEach(([x, foot, wide, tall, snow], v) => {
-    things.push({ picture: peak(wide, tall, snow ? R.slate : v % 2 ? R.copper : R.bark, snow, v), x, foot, place: true });
-  });
-  for (let gy = 0; gy < 62; gy++)
-    for (let gx = 0; gx < 42; gx++) {
-      const [x, y] = [gx * 4.5 + hash(gx, gy, 91) * 4, gy * 3.8 + hash(gx, gy, 92) * 3 + 6];
-      const which = land[at(Math.round(x * FINE), Math.round((y - 1) * FINE))] as number;
-      // Trees keep company: woods, and clearings between them.
-      const crowd = noise(x, y, 17, 93) * 0.7 + noise(x, y, 7, 94) * 0.3;
-      const wanted = [0.56, 0.37, 0.66, 0.62, 0.52][which] as number;
-      if (crowd < wanted || hash(gx, gy, 95) > ([0.6, 0.92, 0.5, 0.5, 0.72][which] as number)) continue;
-      if (!firm(x, y, 5) || taken(x, y, 5, 10)) continue;
-      const v = Math.floor(hash(gx, gy, 96) * 40);
-      const picture =
-        which === 0
-          ? v % 9 === 0
-            ? roundTree(R.autumn, v)
-            : roundTree(R.leaf, v)
-          : which === 1
-            ? v % 5 === 0
-              ? spruce(false, v)
-              : roundTree(R.pine, v)
-            : which === 2
-              ? v % 4 === 0
-                ? boulder(R.bark, false, v)
-                : roundTree(v % 3 ? R.autumn : R.copper, v)
-              : which === 3
-                ? v % 4 === 0
-                  ? boulder(R.slate, false, v)
-                  : willow(v)
-                : v % 6 === 0
-                  ? boulder(R.slate, true, v)
-                  : spruce(true, v);
-      things.push({ picture, x, foot: y });
-    }
-  // Reeds and lilies at home in the marsh; nothing that needs a shadow.
-  for (let k = 0; k < 90; k++) {
-    const [x, y] = [100 + hash(k, 1, 97) * 84, 82 + hash(k, 2, 97) * 84];
-    const n = at(Math.round(x * FINE), Math.round(y * FINE));
-    if (land[n] !== 3 || Math.abs((wet[n] as number) - 1.1) > 0.16) continue;
-    for (const [dx, tall] of [
-      [0, 4],
-      [1.5, 5],
-      [3, 3.4],
-    ] as const)
-      s.line(x + dx, y, x + dx, y - tall, R.moss[3], 0.5).rect(x + dx - 0.25, y - tall - 1, 1, 1.5, R.wood[2]);
-  }
+  return { picture: s, land };
+}
 
-  things.sort((a, b) => a.foot - b.foot);
+/** Puts up whatever stands about, with its shadow. */
+function plant(s: Surface, land: Uint8Array, decor: readonly Decor[]): Surface {
+  const [w, h] = [s.pw, s.ph];
   const shade = new Uint8Array(w * h);
+  const things = decor
+    .map(([what, x, foot]) => {
+      const which = land[Math.round((foot - 1) * FINE) * w + Math.round(x * FINE)] as number;
+      return { picture: quiet(STANDS[what](x + foot), GROUND[which]?.[0] ?? INK), x, foot };
+    })
+    .sort((a, b) => a.foot - b.foot);
   for (const { picture: p, x, foot } of things) {
     const [left, base] = [Math.round((x - p.w / 2) * FINE), Math.round(foot * FINE)];
     for (let j = 0; j < p.ph; j++)
       for (let i = 0; i < p.pw; i++) {
         if (!(p.at(i, j) & 255)) continue;
         const up = p.ph - j;
-        const [u, v] = [left + i + Math.round(up * 0.58), base - 1 + Math.round(up * 0.1) - Math.round(up * 0.02)];
+        const [u, v] = [left + i + Math.round(up * 0.45), base - 1 + Math.round(up * 0.08)];
         for (const dy of [0, -1]) if (u >= 0 && u < w && v + dy >= 0 && v + dy < h) shade[(v + dy) * w + u] = 1;
-        // And right under it, where no light gets to at all.
-        if (up < 4)
-          for (const dx of [-1, 0, 1])
-            if (left + i + dx >= 0 && left + i + dx < w && base < h) shade[Math.min(h - 1, base) * w + left + i + dx] = 1;
       }
   }
-  s.dots((i, j) => (shade[j * w + i] ? alpha(land[j * w + i] === 4 ? 0x3a5a9aff : 0x14203aff, 0.36) : undefined));
+  s.dots((i, j) => (shade[j * w + i] ? alpha(0x14203aff, 0.24) : undefined));
   for (const { picture: p, x, foot } of things) s.stamp(p, x - p.w / 2, foot - p.h);
-
-  // ---- On the mere: an island with one tree, a boat, and light on the waves
-  const isle = roundTree(R.leaf, 2);
-  s.ball(80, 122, 6, 2.6, [R.blue[4], R.blue[4], R.blue[4], R.blue[4], R.blue[4]])
-    .ball(80, 121.4, 5.2, 2.2, R.cream)
-    .ball(80, 120.8, 4.4, 1.7, R.leaf);
-  s.stamp(isle, 80 - isle.w / 2, 121 - isle.h);
-  s.ball(103, 124.6, 5, 1, [INK, INK, INK, INK, INK].map((c) => alpha(c, 0.3)) as unknown as Ramp);
-  s.part((p) =>
-    p.poly(
-      [
-        [97.4, 120.6],
-        [108, 120.6],
-        [106, 124],
-        [99.6, 124],
-      ],
-      R.wood,
-    ),
-  );
-  s.part((p) => p.rect(102.4, 111.4, 0.75, 9.2, R.wood[1]))
-    .part((p) =>
-      p.poly(
-        [
-          [103.4, 111.6],
-          [108.6, 119.4],
-          [103.4, 119.4],
-        ],
-        R.cream,
-      ),
-    )
-    .part((p) =>
-      p.poly(
-        [
-          [102, 113],
-          [98.4, 119.4],
-          [102, 119.4],
-        ],
-        R.cream,
-      ),
-    );
-  for (let k = 0; k < 26; k++) {
-    const [x, y] = [66 + hash(k, 5, 98) * 54, 110 + hash(k, 6, 98) * 24];
-    if (mere(x, y) < 0.86 && mere(x + 3, y) < 0.86)
-      s.rect(Math.round(x * 2) / 2, Math.round(y * 2) / 2, 1 + hash(k, 7, 98) * 2.5, 0.5, k % 3 ? R.blue[4] : WHITE);
-  }
-
-  // ---- The edge of the sheet darkens, as old paper does
-  s.dots((i, j) => {
-    const edge = Math.min(i, j, w - 1 - i, h - 1 - j) / FINE + (noise(i / FINE, j / FINE, 5, 99) - 0.5) * 5;
-    return edge < 1.5 ? alpha(0x2a1a1eff, 0.42) : edge < 4 ? alpha(0x2a1a1eff, 0.24) : edge < 7 ? alpha(0x2a1a1eff, 0.1) : undefined;
-  });
   return s;
 }

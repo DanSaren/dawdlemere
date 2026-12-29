@@ -40,7 +40,9 @@ changing any number.
 
 **A creature or place.** Add the field to `REGIONS` in `src/game/content/world.ts`. Draw the creature and its curio in
 `tools/art/sprites/`, give its elite some colours in `elites.ts`, draw its place as a small text map in
-`tools/art/rooms/maps.ts`, give it a landmark in `tools/art/landmarks.ts` and a spot in `tools/art/world.ts`. Then `npm run art`.
+`tools/art/rooms/maps.ts`, and give it a spot in `tools/art/world.ts`. Then `npm run art`.
+On the map, whatever can be pressed stands on a round base and nothing else does; keep the ground under it quiet.
+`npm run e2e -- chart` fails if two places get in each other's way.
 
 **Gear, a legendary piece, an enchantment.** `src/game/content/items.ts` and `enchants.ts`. A bonus to a figure is data
 only. Anything cleverer is one entry in `PERKS` and one line where it takes effect.

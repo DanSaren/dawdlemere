@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.4.1
+
+A map you can read at a glance, and foes who mind their own business. Saves go on where they were.
+
+- The map is drawn again, larger and far calmer. Whatever can be pressed is a figure on a round base, and nothing else
+  looks like that: the creature who lives there, the dungeon, or a building at home. No two of them touch.
+- The rim of a base says how a fight would go, from green to red. A grey one with a padlock is not open yet.
+- Five lands you can tell apart: each has one colour, one quiet pattern and a clear border, and only a few trees.
+- Every land has a signboard. Press it for the wood, ore, fish and runes to be had there.
+- No more clouds in front of things. A land nobody has the road to yet is empty paper, and gets its colours when its
+  bell rings.
+- Foes no longer come running before anything has happened. They go about their day until the first blow or spell has
+  hit them, and only then look up and come for you.
+
 ## 2.4.0
 
 Creatures with a mind of their own, weapons with character, and a map to get lost in. Saves go on where they were.

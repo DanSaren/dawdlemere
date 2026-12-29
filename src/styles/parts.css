@@ -33,8 +33,7 @@
 }
 .place,
 .buff,
-.guardian .title,
-.land-name {
+.guardian .title {
   text-shadow:
     2px 0 var(--ink),
     -2px 0 var(--ink),

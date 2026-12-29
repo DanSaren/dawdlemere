@@ -41,10 +41,11 @@ export function meet(g: Game, field: number, boss: boolean): void {
       : monster.hp * (inside ? DUNGEON_HP : 1);
   const max = foeHp(field) * bulk;
   const { act } = g.state;
-  act.foe = { field, boss, elite, max, hp: max, swing: 0, blows: 0, windup: 0, reach: 0, stun: 0, burn: 0, burnPower: 0 };
-  // Whoever casts begins from afar, and is left alone until somebody has run all that way.
-  if (isMage(g.state)) act.foe.reach = (APPROACH * pace(act.foe)) / 2.2;
-  act.foe.swing = pace(act.foe) * 0.7;
+  act.foe = { field, boss, elite, max, hp: max, swing: 0, blows: 0, windup: 0, reach: 0, calm: true, stun: 0, burn: 0, burnPower: 0 };
+  // Whoever casts begins from afar, and is left alone until somebody has run all that way, and arrives angry.
+  const afar = isMage(g.state);
+  if (afar) act.foe.reach = (APPROACH * pace(act.foe)) / 2.2;
+  act.foe.swing = pace(act.foe) * (afar ? 0.3 : 0.7);
   act.phase = 'fight';
   act.met++;
   act.held = 0;
@@ -81,6 +82,7 @@ function strike(g: Game, foe: Foe, amount: number, by: By, lucky = false): boole
   else if (state.bounty?.field === foe.field) amount *= 1 + 0.004 * d.levels.hunt;
   if (d.perks.has('finisher') && foe.hp < foe.max * 0.2) amount *= 2;
   foe.hp -= amount;
+  foe.calm = false;
   g.emit({ type: 'hit', amount, lucky, by });
   if (foe.hp > 0) return false;
   fell(g, foe);
@@ -277,6 +279,8 @@ function saved(g: Game, foe: Foe): boolean {
 }
 
 function foeActs(g: Game, foe: Foe, dt: number): void {
+  // Nobody starts a fight here but the hero.
+  if (foe.calm) return;
   if (foe.elite && FIELDS[foe.field]?.elite.trait === 'mending') foe.hp = Math.min(foe.max, foe.hp + foe.max * 0.004 * dt);
   if (foe.stun > 0) {
     foe.stun -= dt;

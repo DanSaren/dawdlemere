@@ -12,7 +12,7 @@ import { traveller } from './states.ts';
 
 type Part = (browser: Browser, url: string) => Promise<string>;
 declare const game: Game;
-declare const scene: { duel(): { seen: boolean; far: number } | null };
+declare const scene: { duel(): { seen: boolean; far: number; at: number; roused: boolean } | null };
 
 /** Opens the game with a given save, or a new one. */
 async function open(
@@ -231,21 +231,91 @@ const chase: Part = async (browser, url) => {
           }
           if ((e.type === 'hurt' || e.type === 'blocked') && now) blows.push(now.far);
         });
+        // Whoever has not been hit yet must not come any closer than a few idle steps.
+        let [creeping, last] = [0, null as ReturnType<typeof scene.duel>];
+        const watch = setInterval(() => {
+          const now = scene.duel();
+          if (now?.seen && !now.roused && last && !last.roused && Math.abs(now.at - last.at) < 40)
+            creeping = Math.max(creeping, Math.abs(now.at - last.at) * 10);
+          last = now;
+        }, 100);
         await new Promise((done) => setTimeout(done, 9000));
+        clearInterval(watch);
         game.setTask({ kind: 'field', field: 0 });
-        return { aimed, blind, blows };
+        return { aimed, blind, blows, creeping };
       },
       staff,
       at,
     );
     assert.ok(seen.aimed > 2, 'somebody was fought');
     assert.equal(seen.blind, 0, 'and could be seen every time');
+    assert.ok(seen.creeping < 26, `nobody comes running before the first blow: ${seen.creeping.toFixed(0)} units a second`);
     const far = Math.max(0, ...seen.blows);
     assert.ok(far < 34, `whoever bites is close enough to: ${far.toFixed(0)} units away`);
     notes.push(`${seen.aimed}/${seen.blows.length}/${far.toFixed(0)}`);
   }
   assert.deepEqual(errors, []);
   return `blows given, taken, and the furthest bite: ${notes.join(', ')}`;
+};
+
+/** Nothing on the map gets in the way of anything else on it, however wide the window is, and every place answers. */
+const chart: Part = async (browser, url) => {
+  const { page, errors } = await open(browser, url, traveller(4, 78));
+  await tab(page, 'Map');
+  const counts: number[] = [];
+  for (const all of [false, true]) {
+    await page.evaluate((everything) => {
+      game.state.bosses.fill(1);
+      if (everything) game.state.kills.fill(9999);
+      game.changed();
+    }, all);
+    for (const [width, height] of [
+      [360, 740],
+      [1180, 820],
+      [1920, 1080],
+    ] as const) {
+      await page.setViewport({ width, height });
+      await sleep(400);
+      const { found, crossed, deaf } = await page.evaluate(() => {
+        const marks = [...document.querySelectorAll<HTMLElement>('.mark')];
+        const name = (m: Element): string => m.getAttribute('aria-label') ?? '?';
+        const boxes = marks.map((m) => {
+          const parts = [m, ...m.querySelectorAll('.figure, .base')].map((n) => n.getBoundingClientRect());
+          return [
+            Math.min(...parts.map((r) => r.left)),
+            Math.min(...parts.map((r) => r.top)),
+            Math.max(...parts.map((r) => r.right)),
+            Math.max(...parts.map((r) => r.bottom)),
+          ] as const;
+        });
+        const crossed: string[] = [];
+        boxes.forEach(([l, t, r, b], i) => {
+          boxes.slice(i + 1).forEach(([u, v, x, y], j) => {
+            const [wide, high] = [Math.min(r, x) - Math.max(l, u), Math.min(b, y) - Math.max(t, v)];
+            if (wide > 0 && high > 0)
+              crossed.push(
+                `${name(marks[i] as Element)} and ${name(marks[i + 1 + j] as Element)} by ${wide.toFixed(0)}x${high.toFixed(0)}`,
+              );
+          });
+        });
+        const deaf = marks.filter((m) => {
+          m.scrollIntoView({ block: 'center' });
+          const r = m.getBoundingClientRect();
+          return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('.mark') !== m;
+        });
+        return { found: marks.length, crossed, deaf: deaf.map(name) };
+      });
+      assert.deepEqual(crossed, [], `at ${width}`);
+      assert.deepEqual(deaf, [], `at ${width}`);
+      counts.push(found);
+    }
+  }
+  await page.click('.mark[aria-label="Tanglewood"]');
+  await reads(page, '.sheet', /Gloaming Clearing/);
+  await page.click('.mark[aria-label="The Silent Belfry"]');
+  await reads(page, '.sheet', /Go down/);
+  assert.deepEqual(errors, []);
+  return `${counts[0]} places, none in the way of another`;
 };
 
 /** Gear, enchanting, forging, farming, brewing, building and a festival, all through the page. */
@@ -457,7 +527,20 @@ const single: Part = async (browser) => {
   return `${(html.length / 1024).toFixed(0)} kB, ${colours} colours`;
 };
 
-const PARTS: Record<string, Part> = { beginning, picture, oddities, guardian, chase, errands, panels, saves, veteran, offline, single };
+const PARTS: Record<string, Part> = {
+  beginning,
+  picture,
+  oddities,
+  guardian,
+  chase,
+  chart,
+  errands,
+  panels,
+  saves,
+  veteran,
+  offline,
+  single,
+};
 
 const chosen = process.argv.slice(2);
 const queue = (chosen.length ? chosen : Object.keys(PARTS)).map((name) => {

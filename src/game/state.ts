@@ -31,6 +31,8 @@ export interface Foe {
   windup: number;
   /** Seconds until it has come close enough to hit back. */
   reach: number;
+  /** Has not been hit yet, and minds its own business until then. */
+  calm?: boolean;
   stun: number;
   burn: number;
   burnPower: number;

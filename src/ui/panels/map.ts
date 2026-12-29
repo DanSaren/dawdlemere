@@ -1,5 +1,4 @@
 import atlasOfWorld from '../../assets/world.json';
-import worldUrl from '../../assets/world.png';
 import { button, el, type Live } from '../../core/dom.ts';
 import { short, times } from '../../core/format.ts';
 import { TREASURE } from '../../game/content/abilities.ts';
@@ -25,8 +24,8 @@ type Place = keyof typeof atlasOfWorld.places;
 const PLACES = Object.keys(atlasOfWorld.places) as Place[];
 const [WIDE, HIGH] = atlasOfWorld.size as [number, number];
 const share = (x: number, y: number): string => `left:${(x / WIDE) * 100}%;top:${(y / HIGH) * 100}%`;
-/** From the middle of a place on the map to the ground it stands on, in units. */
-const FOOT = 10;
+/** The map as it is known with one land open, with two, and so on. */
+const sheets = import.meta.glob<string>('../../assets/world-*.png', { eager: true, query: '?url', import: 'default' });
 const GATHERING: readonly JobId[] = ['wood', 'mine', 'fish', 'rune'];
 
 let picked: Place | null = null;
@@ -222,7 +221,7 @@ function closedCard(place: Place): HTMLElement[] {
     ];
   }
   return [
-    el('h2', '', 'Beyond the clouds'),
+    el('h2', '', 'Not on the map yet'),
     fact('lock', `The road is shut until the ${region(regionOfPlace(place) - 1).dungeon.boss.bell} rings again`),
   ];
 }
@@ -259,7 +258,41 @@ function card(ui: Ui, live: Live, place: Place): HTMLElement[] {
   return closedCard(place);
 }
 
-/** A place on the map. It is painted there already: this is what one can point at, and what changes about it. */
+const landName = (index: number): string => region(index).name.replace(/^The /, '');
+/** What a place is called, as far as the hero knows. */
+function nameOf(ui: Ui, place: Place): string {
+  const n = numberOf(place);
+  switch (kindOf(place)) {
+    case 'field':
+      return isOpen(ui, place) ? field(n).name : 'Not open yet';
+    case 'hall':
+      return region(n).dungeon.name;
+    case 'work':
+      return region(n).name;
+    case 'farm':
+      return 'The Field';
+    case 'workshop':
+      return 'The Workshop';
+    default:
+      return 'Dawdlemere';
+  }
+}
+/** One line on what there is to do. */
+function purpose(ui: Ui, place: Place): HTMLElement {
+  const n = numberOf(place);
+  const kind = kindOf(place);
+  if (kind === 'field' || kind === 'hall') {
+    if (!isOpen(ui, place)) return el('span', 'bad', 'Still locked');
+    const { danger } = outlook(ui.game, kind === 'hall' ? (n + 1) * FIELDS_PER_REGION - 1 : n, kind === 'hall');
+    return el('span', '', kind === 'hall' ? 'Dungeon. ' : `${field(n).monster.name}s. `, el('b', `danger d${danger}`, DANGERS[danger]));
+  }
+  return el('span', '', { work: 'Wood, ore, fish and runes', farm: 'Crops', workshop: 'Forge, cook and brew', village: 'Home' }[kind]);
+}
+
+/**
+ * Something on the map that can be pressed. All of them look alike in one way
+ * and only they do: a figure on a round base, or a signboard for a whole land.
+ */
 function mark(ui: Ui, live: Live, place: Place): HTMLElement {
   const { game } = ui;
   const { state } = game;
@@ -271,42 +304,48 @@ function mark(ui: Ui, live: Live, place: Place): HTMLElement {
     live.update();
   });
   const [x, y] = atlasOfWorld.places[place] as [number, number];
-  const [w, h] = atlasOfWorld.sizes[place] as [number, number];
-  b.style.cssText = `${share(x, y + FOOT)};width:${(Math.max(26, w) / WIDE) * 100}%;height:${(Math.max(22, h) / HIGH) * 100}%`;
+  b.style.cssText = share(x, y);
   const put = (what: HTMLElement, name: string): HTMLElement => {
     what.classList.add(name);
     return what;
   };
-  b.append(
-    live.part(
-      () =>
-        `${isOpen(ui, place)}/${kind === 'hall' ? state.bosses[n] : ''}/${kind === 'field' && game.fieldOpen(n) ? outlook(game, n).danger : ''}`,
-      () => {
-        if (!isOpen(ui, place)) return [put(icon(sprite('map-mist')), 'mist')];
-        if (kind === 'field')
-          return [put(icon(sprite(`map-flag-${outlook(game, n).danger}`)), 'flag'), put(icon(sprite(field(n).monster.id), 1), 'dweller')];
-        if (kind !== 'hall') return [];
-        const [dx, dy] = atlasOfWorld.doors[place as keyof typeof atlasOfWorld.doors] as [number, number];
-        const glow = put(icon(sprite('map-glow')), 'glow');
-        glow.style.left = `${((dx - x) / Math.max(26, w) + 0.5) * 100}%`;
-        glow.style.bottom = `${((y + FOOT - dy - 4.5) / Math.max(22, h)) * 100}%`;
-        return [glow, (state.bosses[n] as number) > 0 ? put(icon(sprite('map-bell')), 'rung') : null];
-      },
-      'part',
-    ),
+  if (kind === 'work') b.append(icon(sprite('map-tools')), el('span', '', landName(n)));
+  else {
+    const size = kind === 'field' ? 'small' : kind === 'village' || kind === 'farm' ? 'village' : 'large';
+    b.style.setProperty('--base', `${atlasOfWorld.bases[size]}`);
+    const danger = (): number => outlook(game, kind === 'hall' ? (n + 1) * FIELDS_PER_REGION - 1 : n, kind === 'hall').danger;
+    const fights = kind === 'field' || kind === 'hall';
+    const rim = (): string => (!isOpen(ui, place) ? 'shut' : fights ? `${danger()}` : 'home');
+    live.watch(rim, () => {
+      const open = isOpen(ui, place);
+      const figure =
+        kind === 'field' ? sprite(open ? field(n).monster.id : 'lock') : sprite(`map-${place}${kind === 'hall' && open ? '-lit' : ''}`);
+      b.replaceChildren(
+        put(icon(sprite(`map-${size}-${rim()}`)), 'base'),
+        put(icon(figure), 'figure'),
+        ...(kind === 'hall' && !open ? [put(icon(sprite('lock')), 'padlock')] : []),
+        ...(kind === 'hall' ? [live.show(put(icon(sprite('map-bell')), 'badge'), () => (state.bosses[n] as number) > 0)] : []),
+        ...(kind === 'field' ? [live.show(put(icon(sprite('map-notice')), 'badge'), () => state.bounty?.field === n)] : []),
+      );
+    });
+    live.toggle(b, 'shut', () => !isOpen(ui, place));
+  }
+  live.watch(
+    () => nameOf(ui, place),
+    (name) => b.setAttribute('aria-label', name),
   );
-  if (kind === 'field') b.append(live.show(put(icon(sprite('map-notice')), 'notice'), () => state.bounty?.field === n));
-  const label =
-    kind === 'field'
-      ? field(n).name
-      : kind === 'hall'
-        ? region(n).dungeon.name
-        : { village: 'Dawdlemere', farm: 'The Field', workshop: 'The Workshop' }[kind];
-  b.setAttribute('aria-label', isOpen(ui, place) && label ? label : (label ?? `Working ground ${n + 1}`));
   live.toggle(b, 'on', () => picked === place);
   live.toggle(b, 'wanted', () => currentQuest(game)?.show?.replace('dungeon', 'hall') === place && currentQuest(game)?.at === 'map');
   live.show(b, () => !place.includes('-') || game.regionOpen(regionOfPlace(place)));
-  return b;
+  return tip(b, () => [el('b', '', nameOf(ui, place)), purpose(ui, place)]);
+}
+
+/** Where the hero stands: at the edge of a base, or next to a signboard. */
+function besides(place: Place): [x: number, y: number] {
+  const [x, y] = atlasOfWorld.places[place] as [number, number];
+  const kind = kindOf(place);
+  if (kind === 'work') return [x < WIDE / 2 ? x + 35 : x - 35, y + 6];
+  return kind === 'field' || kind === 'hall' ? [x - 14, y + 4] : [x - 12, y + 7];
 }
 
 function bounty(ui: Ui, live: Live): HTMLElement {
@@ -354,30 +393,12 @@ export const mapPanel: PanelBuilder = (ui, live) => {
   const { game } = ui;
   picked ??= whereIs(ui);
   const land = el('div', 'land');
-  land.style.backgroundImage = `url("${worldUrl}")`;
-  land.style.aspectRatio = `${WIDE} / ${HIGH}`;
-  land.append(
-    live.part(
-      () => REGIONS.filter((_, i) => game.regionOpen(i)).length,
-      () =>
-        REGIONS.flatMap((r, i) => {
-          const [x, y] = atlasOfWorld.names[i] as [number, number];
-          if (game.regionOpen(i)) {
-            const name = el('span', 'land-name', r.name);
-            name.style.cssText = share(x, y);
-            return [name];
-          }
-          return (atlasOfWorld.clouds[i] as [number, number][]).map(([cx, cy]) => {
-            const cloud = icon(sprite(`map-cloud-${(cx * 7 + cy) % 3}`));
-            cloud.classList.add('cloud');
-            cloud.style.cssText += `;${share(cx, cy)}`;
-            return cloud;
-          });
-        }),
-      'part',
-    ),
-    ...PLACES.map((p) => mark(ui, live, p)),
+  live.watch(
+    () => REGIONS.filter((_, i) => game.regionOpen(i)).length,
+    (known) => (land.style.backgroundImage = `url("${sheets[`../../assets/world-${known}.png`]}")`),
   );
+  land.style.aspectRatio = `${WIDE} / ${HIGH}`;
+  land.append(...PLACES.map((p) => mark(ui, live, p)));
   const you = el('span', 'you');
   live.watch(
     () => heroKey(game.state),
@@ -386,9 +407,9 @@ export const mapPanel: PanelBuilder = (ui, live) => {
   live.watch(
     () => whereIs(ui),
     (place) => {
-      const [x, y] = atlasOfWorld.places[place] as [number, number];
+      const [x, y] = besides(place);
       you.style.left = `${(x / WIDE) * 100}%`;
-      you.style.top = `${((y + FOOT + 3) / HIGH) * 100}%`;
+      you.style.top = `${(y / HIGH) * 100}%`;
     },
   );
   land.append(you);
@@ -397,5 +418,5 @@ export const mapPanel: PanelBuilder = (ui, live) => {
       `${picked}/${picked && isOpen(ui, picked)}/${game.state.treasures.length}/${game.state.spots.length}/${game.state.elites.filter(Boolean).length}/${game.derived.bells}`,
     (inner) => paper('sheet', ...card(ui, inner, picked as Place)),
   );
-  return [land, sheet, bounty(ui, live)];
+  return [el('div', 'atlas', land), sheet, bounty(ui, live)];
 };

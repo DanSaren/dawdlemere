@@ -5,7 +5,6 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { appIcon, toSvg } from './appicon.ts';
-import { LANDMARKS } from './landmarks.ts';
 import { METALS, R, type Ramp, tones } from './palette.ts';
 import { encodePng } from './png.ts';
 import { paintRooms } from './rooms/crew.ts';
@@ -13,11 +12,12 @@ import type { Spots } from './rooms/paint.ts';
 import { SHADES, SUN, scenery } from './rooms/paint.ts';
 import { frames, GLYPHS } from './sprites/glyphs.ts';
 import { sprites } from './sprites/index.ts';
+import { BASES } from './sprites/mapsigns.ts';
 import { monsters } from './sprites/monsters.ts';
 import { HANDS } from './sprites/poses.ts';
 import { Surface } from './surface.ts';
 import { paintWardrobe } from './wardrobe.ts';
-import { CLOUDS, DOORS, MAP_H, MAP_W, NAMES, PLACES, paintWorld } from './world.ts';
+import { MAP_H, MAP_W, PLACES, paintWorlds } from './world.ts';
 
 const ASSETS = new URL('../../src/assets/', import.meta.url);
 type Entry = { name: string; frames: Surface[] };
@@ -108,12 +108,12 @@ writeFileSync(
     hands: HANDS,
   })}\n`,
 );
-const world = paintWorld();
-writeFileSync(new URL('world.png', ASSETS), encodePng(world.pw, world.ph, world.data));
-writeFileSync(
-  new URL('world.json', ASSETS),
-  `${JSON.stringify({ size: [MAP_W, MAP_H], places: PLACES, clouds: CLOUDS, names: NAMES, doors: DOORS, sizes: Object.fromEntries(Object.entries(LANDMARKS).map(([name, { picture }]) => [name, [picture.w, picture.h]])) })}\n`,
-);
+// The map, once for every land that has been opened.
+const worlds = paintWorlds();
+worlds.forEach((world, i) => {
+  writeFileSync(new URL(`world-${i + 1}.png`, ASSETS), encodePng(world.pw, world.ph, world.data));
+});
+writeFileSync(new URL('world.json', ASSETS), `${JSON.stringify({ size: [MAP_W, MAP_H], places: PLACES, bases: BASES })}\n`);
 
 const PUBLIC = new URL('../../public/', import.meta.url);
 const face = appIcon();
@@ -134,7 +134,7 @@ if (mode === 'sheet' && out) {
   writeFileSync(out, encodePng(big.pw, big.ph, big.data));
 }
 if (mode === 'world' && out) {
-  const big = enlarge(world, 2);
+  const big = enlarge(worlds[Number(filter || 5) - 1] as Surface, 2);
   writeFileSync(out, encodePng(big.pw, big.ph, big.data));
 }
 if (mode === 'rooms' && out) {

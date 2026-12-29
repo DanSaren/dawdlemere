@@ -645,6 +645,34 @@ test('a rune is good for ten casts, and the next best spell follows the last', (
   assert.ok(!g.state.bank['rune-1'] && !g.state.bank['rune-2']);
 });
 
+test('nobody starts a fight but the hero', () => {
+  for (const g of [champion(), mage(2, { 'rune-3': 500 })]) {
+    let [hits, bites] = [0, 0];
+    g.on((e) => {
+      if (e.type === 'hit') hits++;
+      if (e.type === 'hurt' || e.type === 'blocked') bites++;
+    });
+    for (const id in g.state.auto) g.state.auto[id as 'quick'] = false;
+    g.setTask({ kind: 'field', field: 14 });
+    while (g.state.act.phase !== 'fight') g.tick();
+    const { foe } = g.state.act;
+    const reach = foe?.reach;
+    for (let i = 0; i < 300; i++) {
+      g.state.act.swing = 5;
+      g.tick();
+    }
+    assert.ok(hits === 0 && bites === 0 && foe?.reach === reach, 'it waits for as long as the hero does');
+    // Sturdy enough to live to its own first blow.
+    if (foe) foe.hp = 1e15;
+    g.state.act.swing = 0;
+    for (let i = 0; i < 300 && !bites; i++) {
+      g.state.hp = g.derived.maxHp;
+      g.tick();
+    }
+    assert.ok(hits > 0 && bites > 0, 'and answers after the first blow');
+  }
+});
+
 test('magic keeps its distance, and metal gets in its way', () => {
   const g = mage(0, { 'rune-1': 500 });
   g.setTask({ kind: 'field', field: 14 });

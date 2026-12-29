@@ -99,6 +99,8 @@ export class Scene {
   /** Where the hero has taken up position for this fight. */
   private post: readonly [number, number] | null = null;
   private reach = 0;
+  /** Seconds since the first blow of a fight that the foe has not felt yet. */
+  private unaware = 0;
   /** Seconds the hero still watches what the last blow did. */
   private settle = 0;
   private flight = 0;
@@ -222,6 +224,7 @@ export class Scene {
         const art = (ARTS as readonly string[]).includes(e.by);
         const wait = e.by === 'bomb' || e.by === 'bow' ? THROWN : art ? this.landing : e.by === 'blow' && isMage(state) ? this.flight : 0;
         effects.after(wait, () => {
+          if (!foe.roused) this.alarm(foe);
           foe.struck(hero.x, e.lucky || e.by === 'bomb' || art);
           if (e.lucky && !this.calm) this.hold = 0.055;
           if (e.by === 'storm') this.lightning(x, chest);
@@ -309,7 +312,6 @@ export class Scene {
         else for (let i = 0; i < 3; i++) effects.after(i * 0.2, () => effects.ring(hero.x, hero.y - 10, 60, '#e4b8e8', 0.9));
         break;
       case 'met':
-        if (foe) this.alarm(foe);
         if (e.elite) this.announce();
         break;
       case 'shrugged':
@@ -338,11 +340,15 @@ export class Scene {
   }
   private bite(c: Creature, heavy: boolean): void {
     const { hero } = this;
+    c.roused = true;
     c.strike(heavy, [hero.x, hero.y], this.armsLength(this.game.state.act.foe) * 0.62);
   }
-  /** It has seen the hero, and says so. */
+  /** The first blow has landed: now it knows about the hero, and says so. */
   private alarm(c: Creature): void {
-    if (this.game.state.act.foe?.boss) return;
+    if (c.doomed || this.game.state.act.foe?.boss) {
+      c.roused = true;
+      return;
+    }
     c.notice();
     this.effects.add(0.5, (pen, t) => {
       const [x, y] = [snap(c.x), snap(c.y - 27 - Math.min(1, t * 5) * 4)];
@@ -573,16 +579,20 @@ export class Scene {
       }
       const { act } = state;
       const mine = c === this.foe && !c.doomed;
-      if (mine && act.phase === 'fight' && act.foe) {
+      const fight = mine && act.phase === 'fight' ? act.foe : null;
+      if (fight) {
+        // Whoever comes back to a fight that is under way finds it awake.
+        this.unaware = c.roused || fight.calm ? 0 : this.unaware + slow;
+        if (this.unaware > 0.8) c.roused = true;
         // Thrown back when the game says so.
-        if (act.foe.reach > this.reach + 0.2) c.shove(hero.x);
-        this.reach = act.foe.reach;
+        if (fight.reach > this.reach + 0.2) c.shove(hero.x);
+        this.reach = fight.reach;
       }
       c.update(slow, {
         hero: [hero.x, hero.y],
         others: this.herd,
-        fight: mine && act.phase === 'fight' && act.foe ? { foe: act.foe, contact: this.armsLength(act.foe) } : null,
-        wanted: mine && act.phase === 'walk' ? this.armsLength(null) : null,
+        fight: fight && c.roused ? { foe: fight, contact: this.armsLength(fight) } : null,
+        wanted: mine && (act.phase === 'walk' || fight !== null),
       });
     }
     if (hero.pose <= 0) this.lead(dt);
@@ -693,6 +703,7 @@ export class Scene {
         c.there ? Math.hypot(c.x - hero.x, c.y - hero.y) + Math.random() * 50 : 1e6 + (c.doomed && c.away <= 0 ? 1e6 : c.away);
       this.target = this.herd.reduce((best, c, i) => (cost(c) < cost(this.herd[best] as Creature) ? i : best), 0);
       const c = this.foe as Creature;
+      c.roused = false;
       if (!c.there) {
         c.arrive();
         this.effects.puff(c.x, c.y);
@@ -1186,11 +1197,16 @@ export class Scene {
     });
   }
 
-  /** For tests: whether the one being fought can be seen, and how far off it is. */
-  duel(): { seen: boolean; far: number } | null {
+  /** For tests: whether the one being fought can be seen, how far off it is, where, and whether it knows. */
+  duel(): { seen: boolean; far: number; at: number; roused: boolean } | null {
     const { foe, hero } = this;
     if (this.game.state.act.phase !== 'fight' || !this.game.state.act.foe) return null;
-    return { seen: foe?.visible === true, far: foe ? Math.hypot(foe.x - hero.x, foe.y - hero.y) : 1e9 };
+    return {
+      seen: foe?.visible === true,
+      far: foe ? Math.hypot(foe.x - hero.x, foe.y - hero.y) : 1e9,
+      at: foe?.x ?? 0,
+      roused: foe?.roused === true,
+    };
   }
 
   clickable = (x: number, y: number): boolean => this.under(x, y) !== null;

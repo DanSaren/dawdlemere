@@ -1,114 +1,72 @@
-/** What changes on the map of the world: everything that never does is painted into it. */
-import { noise } from '../noise.ts';
-import { alpha, R, type Ramp, toneAt, WHITE } from '../palette.ts';
+/** Everything on the map of the world that can be pressed, and the marks on it. The ground is painted in world.ts. */
+import { LANDMARKS } from '../landmarks.ts';
+import { alpha, INK, R, type Ramp, toneAt, WHITE } from '../palette.ts';
 import { FINE, Surface, softly, sprite } from '../surface.ts';
 
 const flat = (c: number): Ramp => [c, c, c, c, c];
-const SHADE = alpha(0x14203aff, 0.36);
 
-/** A pennant on a pole, blown to the right. Its colour says how a fight would go. */
-const pennant = (ramp: Ramp): Surface =>
+/**
+ * What everything stands on that can be pressed: a round base with a coloured
+ * rim, like the figures of a board game. The rim says how a fight would go.
+ */
+const base = (rx: number, rim: Ramp, top: Ramp = R.cream): Surface =>
   softly(() => {
-    const s = new Surface(16, 19, FINE);
-    // The shadow goes the way all shadows here go.
-    for (let i = 0; i < 9; i++) s.rect(3.5 + i, 17.5 - i * 0.18, 1, 0.75, SHADE);
-    s.part((p) => p.rect(2.5, 1.5, 1.25, 16.5, R.wood[2]).rect(2.5, 1.5, 0.5, 16.5, R.wood[4]));
-    s.part((p) =>
-      p
-        .poly(
-          [
-            [3.75, 2.4],
-            [8, 1.6],
-            [13.6, 4.4],
-            [9.6, 6],
-            [14, 8.4],
-            [8, 8.8],
-            [3.75, 9.8],
-          ],
-          ramp[2],
-        )
-        .fill((x, y) => {
-          if (!(p.get(x, y) & 255) || x < 3.8) return undefined;
-          const fold = Math.sin(x * 1.05 - y * 0.25);
-          return toneAt(ramp, 2.3 + fold * 1.2);
-        }),
-    );
-    s.part((p) => p.ball(3.1, 1.4, 1.3, 1.2, R.gold));
-    return s;
-  });
-
-/** Clouds as thick as they look from above: white on the sunny side, blue underneath, and a shadow on the land. */
-const cloud = (w: number, h: number, seed: number): Surface =>
-  softly(() => {
-    const s = new Surface(w + 8, h + 15, FINE);
-    const lumps = Array.from({ length: 9 }, (_, i) => {
-      const u = (i + 0.5) / 9;
-      return {
-        x: w * (0.12 + u * 0.76),
-        y: 3 + h * (0.66 - Math.sin(u * Math.PI) * 0.26 + (noise(i * 7, seed, 3, seed) - 0.5) * 0.2),
-        r: h * (0.26 + Math.sin(u * Math.PI) * 0.17 + noise(i * 5, seed, 2, seed + 3) * 0.08),
-      };
-    });
-    const thick = (x: number, y: number): number => {
-      let best = 0;
-      for (const l of lumps) {
-        const d = Math.hypot(x - l.x, (y - l.y) * 1.15) / l.r;
-        if (d < 1) best = Math.max(best, Math.sqrt(1 - d * d) * l.r);
+    const ry = rx * 0.4;
+    const [cx, cy] = [rx + 1.5, ry + 1.5];
+    const s = new Surface(rx * 2 + 6, ry * 2 + 6.5, FINE);
+    const inside = (x: number, y: number, r: number, dy = 0): boolean =>
+      Math.hypot((x - cx) / (rx + r), (y - cy - dy) / (ry + r * 0.8)) < 1;
+    return s.dots((i, j) => {
+      const [x, y] = [(i + 0.5) / FINE, (j + 0.5) / FINE];
+      const slant = ((x - cx) / rx + ((y - cy) / ry) * 1.4) / 2;
+      if (inside(x, y, -2.6)) {
+        // Where the rim keeps the light off.
+        if (!inside(x, y, -2.6, 1)) return top[1];
+        return slant > 0.55 ? toneAt(top, 2.4) : top[3];
       }
-      return best;
-    };
-    s.dots((i, j) => (thick(i / FINE - 6, j / FINE - 9) > 1.4 ? alpha(0x14203aff, 0.17) : undefined));
-    const ramp: Ramp = [0x6f7fb0ff, 0x9fb0d8ff, 0xc9d6eeff, 0xeef3fbff, 0xffffffff];
-    s.dots((i, j) => {
-      const [x, y] = [i / FINE, j / FINE];
-      const here = thick(x, y);
-      if (here <= 0) return undefined;
-      const light = (here - thick(x - 1.5, y - 1.8)) * 0.42;
-      const low = ((y - 3) / h - 0.6) * 2.2;
-      return toneAt(ramp, Math.max(0.4, Math.min(4, 3.1 + light - Math.max(0, low) + (noise(x, y, 3, seed + 9) - 0.5) * 0.5)));
+      if (inside(x, y, 0)) return toneAt(rim, slant < -0.5 ? 4 : slant < 0.15 ? 3 : 2);
+      if (inside(x, y, 0, 1) || inside(x, y, 0, 2) || inside(x, y, 0, 2.5)) return toneAt(rim, slant < -0.1 ? 1.4 : 1);
+      if (inside(x, y, 0.75) || inside(x, y, 0.75, 2.5)) return INK;
+      return inside(x - 2, y, 0.75, 3.5) ? alpha(0x14203aff, 0.34) : undefined;
     });
-    // A soft rim instead of a line.
-    s.dots((i, j) => {
-      const [x, y] = [i / FINE, j / FINE];
-      const here = thick(x, y);
-      return here > 0 && here < 1.5 ? (y > 3 + h * 0.6 ? ramp[1] : ramp[3]) : undefined;
-    });
-    return s;
   });
+const DANGER = [R.leaf, R.gold, R.autumn, R.red] as const;
+/** Half the width of a base: for a creature, for a dungeon, and for the village. */
+export const BASES = { small: 13, large: 17, village: 22 } as const;
+const bases = Object.fromEntries(
+  Object.entries(BASES).flatMap(([size, rx]) => [
+    ...(size === 'village' ? [] : DANGER.map((rim, i) => [`map-${size}-${i}`, base(rx, rim)])),
+    ...(size === 'village' ? [] : [[`map-${size}-shut`, base(rx, R.slate, R.stone)]]),
+    ...(size === 'small' ? [] : [[`map-${size}-home`, base(rx, R.blue)]]),
+  ]),
+);
 
-/** Lies over a place nobody has the road to yet. */
-const mist = (): Surface =>
+/** Light that falls out of an open door, and a little way over the ground. */
+const glow = (): Surface =>
   softly(() => {
-    const s = new Surface(42, 26, FINE);
-    s.dots((i, j) => {
-      const [x, y] = [i / FINE, j / FINE];
-      const d = Math.hypot((x - 21) / 20, (y - 14) / 11);
-      const v = 1 - d + (noise(x, y * 1.8, 7, 4) - 0.5) * 0.9;
-      if (v < 0.12) return undefined;
-      const streak = noise(x * 0.7, y * 3, 4, 8) > 0.5;
-      return alpha(streak ? 0xe8eefaff : 0xb4c0dcff, v < 0.28 ? 0.34 : v < 0.46 ? 0.58 : 0.74);
-    });
-    return s;
-  });
-
-export const mapsigns: Record<string, Surface> = {
-  'map-flag-0': pennant(R.leaf),
-  'map-flag-1': pennant(R.gold),
-  'map-flag-2': pennant(R.autumn),
-  'map-flag-3': pennant(R.red),
-  'map-cloud-0': cloud(50, 26, 3),
-  'map-cloud-1': cloud(44, 24, 11),
-  'map-cloud-2': cloud(56, 25, 19),
-  'map-mist': mist(),
-  // Light that falls out of an open door, and a little way over the ground.
-  'map-glow': softly(() => {
     const s = new Surface(12, 14, FINE);
     s.ball(6, 11, 5.6, 2.2, flat(alpha(R.gold[3], 0.3)))
       .ball(6, 6.5, 2.7, 4.6, flat(R.copper[2]))
       .ball(6, 7.4, 2.1, 3.7, flat(R.copper[3]))
       .ball(6, 8.4, 1.4, 2.6, flat(R.gold[4]));
     return s;
+  });
+
+/** Buildings, and dungeons once dark and once with light in the door. */
+const buildings = Object.fromEntries(
+  Object.entries(LANDMARKS).flatMap(([name, { picture, door }]) => {
+    if (!door) return [[`map-${name}`, picture]];
+    const lit = softly(() => new Surface(picture.w, picture.h, FINE).stamp(picture, 0, 0).stamp(glow(), door[0] - 6, door[1] - 7.5));
+    return [
+      [`map-${name}`, picture],
+      [`map-${name}-lit`, lit],
+    ];
   }),
+);
+
+export const mapsigns: Record<string, Surface> = {
+  ...bases,
+  ...buildings,
   'map-bell': sprite(13, 14, (s) => {
     s.part((p) => p.ball(6.5, 11, 1.6, 1.5, R.wood));
     s.part((p) =>
@@ -127,6 +85,22 @@ export const mapsigns: Record<string, Surface> = {
       ),
     );
     s.line(4.6, 3.6, 4, 8, WHITE, 0.5);
+  }),
+  // An axe and a pick, crossed: there is something to gather here.
+  'map-tools': sprite(9, 9, (s) => {
+    s.part((p) => p.line(1.5, 7.5, 6.5, 2.5, R.wood[3], 1).line(7.5, 7.5, 2.5, 2.5, R.wood[2], 1));
+    s.part((p) =>
+      p.poly(
+        [
+          [5.2, 0.6],
+          [8.4, 1],
+          [8.6, 4],
+          [6.8, 3.4],
+        ],
+        R.iron,
+      ),
+    );
+    s.part((p) => p.line(0.5, 4, 1.2, 1.6, R.iron[3], 1).line(1.2, 1.6, 4, 0.6, R.iron[2], 1));
   }),
   // A board with somebody's face on it.
   'map-notice': sprite(13, 17, (s) => {
