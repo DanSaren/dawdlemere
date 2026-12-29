@@ -49,7 +49,7 @@ export class VillageView {
   update(dt: number, state: State): void {
     this.time += dt;
     const built = Object.values(state.buildings).reduce((a, b) => a + b, 0);
-    const wanted = Math.min(6, built ? 1 + Math.floor(built / 12) : 0);
+    const wanted = Math.min(3, built ? 1 + Math.floor(built / 25) : 0);
     while (this.folk.length > wanted) this.folk.pop()?.figure.leave();
     while (this.folk.length < wanted) {
       const n = this.folk.length;
@@ -115,9 +115,13 @@ export class VillageView {
 
   /** On the ground: pegs where something could be built, and everybody's shadow. */
   ground(pen: CanvasRenderingContext2D, room: Room, state: State, lie: Lie): void {
+    const next = BUILDINGS.find((b) => !state.buildings[b.id])?.id;
     BUILDINGS.forEach((b, i) => {
       const [x, y] = room.plots[i] as [number, number];
-      if (!state.buildings[b.id]) this.atlas.draw(pen, 'prop-plotpegs', x, y);
+      if (!state.buildings[b.id]) {
+        // One plot is pegged out: the next one. All the rest is still grass.
+        if (b.id === next) this.atlas.draw(pen, 'prop-plotpegs', x, y);
+      }
       // A house is as deep as it is wide: its shadow is shorter than the front is high.
       else this.atlas.cast(pen, sprite(b.id), x, y - 1, [lie[0] * 0.8, lie[1] * 0.45], { alpha: 0.34 });
     });
@@ -143,8 +147,8 @@ export class VillageView {
     });
     for (const f of this.folk) out.push({ y: f.y, draw: () => f.figure.draw(pen, poseOf(f.way), f.x, f.y, this.look(f)) });
     // Lanterns from past festivals, still afloat.
-    for (let i = 0; i < Math.min(9, state.lanterns); i++) {
-      const x = ((i * 29 + this.time * 1.6) % (ROOM_W + 20)) - 10;
+    for (let i = 0; i < Math.min(5, state.lanterns); i++) {
+      const x = ((i * 52 + this.time * 1.6) % (ROOM_W + 20)) - 10;
       out.push({
         y: 150,
         draw: () =>

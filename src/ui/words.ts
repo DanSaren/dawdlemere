@@ -7,6 +7,7 @@ import { PETS } from '../game/content/pets.ts';
 import { QUESTS, type Reward } from '../game/content/quests.ts';
 import { DEEDS, SONGS } from '../game/content/secrets.ts';
 import { SKILLS, type SkillId, TALENT_IDS, TALENTS } from '../game/content/skills.ts';
+import { CASTS, EFFECTS, SPELLS, spellName } from '../game/content/spells.ts';
 import { TIER_LEVEL } from '../game/content/tiers.ts';
 import { TRINKETS } from '../game/content/trinkets.ts';
 import { BUILDINGS } from '../game/content/village.ts';
@@ -38,9 +39,13 @@ export function itemName(item: Item): string {
 
 /** The lines of an item card, most important first. */
 export function itemLines(item: Item): { text: string; kind: 'base' | 'stat' | 'enchant' | 'perk' | 'quote' }[] {
-  const { slot, swing, trait, innate } = KIND[item.kind];
+  const { slot, swing, trait, innate, metal } = KIND[item.kind];
   const lines: ReturnType<typeof itemLines> = [];
-  if (slot === 'weapon') lines.push({ text: `${short(itemPower(item), 1)} damage, one blow every ${swing}s`, kind: 'base' });
+  if (slot === 'weapon')
+    lines.push({
+      text: `${short(itemPower(item), 1)} damage, one ${item.kind === 'staff' ? 'spell' : 'blow'} every ${swing}s`,
+      kind: 'base',
+    });
   else if (itemGuard(item)) lines.push({ text: `${short(itemGuard(item), 1)} guard`, kind: 'base' });
   const small = innate
     ? STAT_IDS.filter((id) => innate[id]).map(
@@ -48,6 +53,14 @@ export function itemLines(item: Item): { text: string; kind: 'base' | 'stat' | '
       )
     : [];
   if (trait || small.length) lines.push({ text: [trait, ...small].filter(Boolean).join(', '), kind: 'base' });
+  if (item.kind === 'staff') {
+    const { name, does } = SPELLS[item.tier] as (typeof SPELLS)[number];
+    lines.push({
+      text: `Best spell: ${name}. ${EFFECTS[does]}. ${CASTS} casts to a ${materialName(materialId('rune', item.tier)).toLowerCase()}`,
+      kind: 'base',
+    });
+  }
+  if (metal) lines.push({ text: `Metal: −${percent(metal)} magic damage`, kind: 'base' });
   for (const id of STAT_IDS)
     if (item.stats[id]) lines.push({ text: `+${percent(item.stats[id] as number, 1)} ${STATS[id].text}`, kind: 'stat' });
   if (item.enchant) {
@@ -340,6 +353,13 @@ export function tell(e: GameEvent): { line?: Line; banner?: Banner } {
           text: e.elite
             ? 'You fall over. The one with the name wanders off, whistling.'
             : 'You fall over. Someone carries you to the shade.',
+          tone: 'bad',
+        },
+      };
+    case 'spent':
+      return {
+        line: {
+          text: `You are out of ${materialName(materialId('rune', e.spell), 2).toLowerCase()}. ${spellName(e.next)} will have to do.`,
           tone: 'bad',
         },
       };

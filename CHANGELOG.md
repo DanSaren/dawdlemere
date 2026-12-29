@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.3.0
+
+Room to breathe, and real magic. Saves go on where they were.
+
+- Far less lying about. Every place keeps the few things that belong there, and open ground around them.
+- The village starts as an empty meadow by the water. Everything that stands on it, you have built; one plot is pegged
+  out for what comes next.
+- Staves cast spells, from a distance. Ten of them, one for each kind of rune, from Thistledown to the Last Bell, each
+  with its own way of getting there and a small effect of its own.
+- Runes are what spells are cast with: one is good for ten casts. A staff knows the spells up to its own tier. Choose
+  one under Magic, or leave it to the hero, who takes the best there are runes for. A spark is always free.
+- Magic hits much harder than a blade, and foes have to cross the ground first. In return robes and pointed hats keep
+  out less than before, and plate, helms and shields swallow part of all magic damage.
+- "Wear the best" knows whether you fight with a blade or a staff, and never changes one for the other.
+
 ## 2.2.0
 
 One world. Everything in it now stands in the same light, and the hero finally does some work. Saves go on where they

@@ -4,13 +4,14 @@ import { ABILITIES, ABILITY_IDS, type AbilityId } from '../game/content/abilitie
 import { JOBS, MEAL_HEALS, materialId, materialName } from '../game/content/materials.ts';
 import { POTIONS } from '../game/content/potions.ts';
 import { LEVEL_XP, MAX_LEVEL, SKILLS, type SkillId, TALENTS } from '../game/content/skills.ts';
+import { SPARK, spellName } from '../game/content/spells.ts';
 import { lessonStep } from '../game/content/tiers.ts';
 import { REGIONS } from '../game/content/world.ts';
-import { HEART } from '../game/derive.ts';
+import { HEART, isMage } from '../game/derive.ts';
 import { useAbility } from '../game/systems/combat.ts';
 import { foeInterest, interest } from '../game/systems/growth.ts';
 import { claimQuest, currentQuest, questReady } from '../game/systems/trade.ts';
-import { abilitySprite, sprite } from '../scene/look.ts';
+import { abilitySprite, spellSprite, sprite } from '../scene/look.ts';
 import type { Ui } from './context.ts';
 import { icon } from './icon.ts';
 import { lessonWords } from './panels/parts.ts';
@@ -94,6 +95,32 @@ export function abilityBar(ui: Ui, live: Live): { node: HTMLElement; press: (n: 
   return { node, press: (n) => cast(ABILITY_IDS[n] as AbilityId) };
 }
 
+/** The spell in the staff, and the runes there are for it. */
+function staff(ui: Ui, live: Live): HTMLElement {
+  const { game } = ui;
+  const spell = (): number => game.derived.spell ?? SPARK;
+  const runes = (): number => game.state.bank[materialId('rune', spell())] ?? 0;
+  const node = tip(
+    el(
+      'button',
+      'purse-item',
+      live.part(spell, () => icon(spellSprite(spell()))),
+      live.text(() => (spell() === SPARK ? '' : short(runes()))),
+    ),
+    () => [
+      el('b', '', spellName(spell())),
+      spell() === SPARK
+        ? 'No runes left. A spark is free, and feels like it.'
+        : `${short(runes())} ${materialName(materialId('rune', spell()), runes()).toLowerCase()} left`,
+      el('small', '', 'Choose your spells under Magic'),
+    ],
+  );
+  node.type = 'button';
+  node.addEventListener('click', () => ui.open('skills', 'magic'));
+  live.toggle(node, 'low', () => runes() < 5);
+  return live.show(node, () => game.derived.spell !== null);
+}
+
 function food(ui: Ui, live: Live): HTMLElement {
   const { state } = ui.game;
   const meals = (): number => MEAL_HEALS.reduce((sum, _, t) => sum + (state.bank[materialId('meal', t)] ?? 0), 0);
@@ -116,7 +143,7 @@ function training(ui: Ui): SkillId[] {
   const { task, stance, gear } = ui.game.state;
   if (task.kind === 'job') return [JOBS[task.job].skill];
   if (task.kind === 'forge') return ['smith'];
-  const arm: SkillId = gear.weapon?.kind === 'staff' ? 'magic' : 'attack';
+  const arm: SkillId = isMage({ gear }) ? 'magic' : 'attack';
   return stance === 'bold' ? [arm, 'health'] : stance === 'wary' ? ['defence', 'health'] : [arm, 'defence', 'health'];
 }
 
@@ -242,7 +269,12 @@ export function hud(ui: Ui, live: Live): HTMLElement[] {
     live.text(() => short(state.gold), 'gold-count'),
     live.text(() => (game.derived.rate ? `+${short(game.derived.rate * 60, 1)}/min` : ''), 'faint'),
   );
-  const status = el('div', 'status', hearts(ui, live), el('div', 'purse', flasks(ui, live), food(ui, live), fairies, gold));
+  const status = el(
+    'div',
+    'status',
+    hearts(ui, live),
+    el('div', 'purse', flasks(ui, live), staff(ui, live), food(ui, live), fairies, gold),
+  );
 
   const errand = live.part(
     () => state.quest,

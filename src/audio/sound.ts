@@ -91,6 +91,32 @@ export class Sound {
     return true;
   }
 
+  /** Every spell has a sound of its own: airy seeds, water, wood, steam, fire, ice, and at last a bell. */
+  private incant(spell: number): void {
+    if (spell === 9) {
+      this.tune(
+        [
+          [0.1, 3, 1.4, 0.5],
+          [0.1, 10, 1.1, 0.25],
+          [0.12, 27, 0.8, 0.12],
+        ],
+        'sine',
+      );
+      return;
+    }
+    const base = [22, 12, 17, 0, 7, 5, 2, 10, 24][spell] ?? 19;
+    this.tune(
+      [
+        [0, base - 5, 0.07, 0.3],
+        [0.05, base, 0.07, 0.35],
+        [0.1, base + 7, 0.2, 0.35],
+      ],
+      spell === 8 || spell === 1 ? 'sine' : 'triangle',
+    );
+    const breath = [3200, 1400, 2600, 220, 2000, 420, 700, 1100, 3600][spell];
+    if (breath) this.thud(breath, spell === 4 || spell === 6 ? 0.45 : 0.2, spell === 3 || spell === 5 ? 1 : 0.6);
+  }
+
   click(): void {
     this.tune([[0, 7, 0.05, 0.35]], 'square');
   }
@@ -116,6 +142,9 @@ export class Sound {
         if (e.by === 'click') this.thud(1800, 0.05, 0.5);
         else if (e.by === 'bomb') this.thud(140, 0.35, 1.6);
         else if (e.by !== 'burn' && this.rarely('hit', 250)) this.thud(e.lucky ? 1500 : 900, 0.07, e.lucky ? 0.6 : 0.3);
+        break;
+      case 'cast':
+        if (this.rarely('cast', 300)) this.incant(e.spell);
         break;
       case 'hurt':
         if (this.rarely('hurt', 400)) this.thud(e.heavy ? 180 : 300, e.heavy ? 0.3 : 0.1, e.heavy ? 1.4 : 0.4);

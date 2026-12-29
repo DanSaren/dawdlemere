@@ -13,6 +13,8 @@ export function sprite(name: string): SpriteName {
   return name;
 }
 export const curioSprite = (monster: string): SpriteName => sprite(`curio-${monster}`);
+/** The sign of a spell; -1 is the spark. */
+export const spellSprite = (tier: number): SpriteName => sprite(`cast-${tier + 1}`);
 export const abilitySprite = (id: keyof typeof ABILITIES): SpriteName => sprite(ABILITIES[id].icon);
 
 export type Way = 'down' | 'up' | 'left' | 'right';

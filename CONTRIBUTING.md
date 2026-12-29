@@ -30,6 +30,9 @@ npm run build && npm run e2e          # in a real browser; add part names to run
 npm run balance -- 48 6 1             # plays 48 hours, looking in 6 times an hour, with seed 1
 ```
 
+`balance` plays with a blade, or with a staff when `mage` is added as a fourth word. `node tools/duel.ts` sets knight,
+ranger and mage against every region with gear of the same tier: use it after touching anything about fighting.
+
 `balance` prints when each guardian falls and how strong the hero is by then. Run it with several seeds after
 changing any number.
 
@@ -44,6 +47,9 @@ only. Anything cleverer is one entry in `PERKS` and one line where it takes effe
 
 **A tier.** `src/game/content/tiers.ts` holds the levels and the rule for how fast work goes stale. Every list in
 `materials.ts` needs a name for it, and `METALS` in `tools/art/palette.ts` a colour.
+
+**A spell.** `src/game/content/spells.ts` has the names and effects, `tools/art/sprites/spells.ts` paints what flies and
+what happens where it lands, and `src/scene/spells.ts` says how it gets there. Colours of the staff are in `GLOWS`.
 
 **A building or a wish.** `src/game/content/village.ts`, plus a drawing in `tools/art/sprites/village.ts`.
 
@@ -76,10 +82,11 @@ One palette, light from the upper left, outlines in a dark shade of the thing it
 has five colours and four steps in between, and shading never leaves its ramp: that is what keeps colours clean.
 Always look at the result at full size.
 
-**Rooms** are painted from the text maps in `rooms/maps.ts`; what lies about in them is placed in `rooms/decor.ts`, and
-smaller litter strews itself (`rooms/strew.ts`). Props are moved out of the way of anybody who has to walk or work there.
-`SUN` and `SHADES` in `rooms/paint.ts` say where the light comes from and what colour it has. The game lights everybody
-with the same numbers, so never paint a shadow into a sprite.
+**Rooms** are painted from the text maps in `rooms/maps.ts`. What stands about in them is placed in `rooms/decor.ts`:
+three or four things that belong there and no more, and in the village nothing at all, because that is the player's. A
+little grass and stone strews itself (`rooms/strew.ts`). Props move out of the way of anybody who has to walk or work
+there. `SUN` and `SHADES` in `rooms/paint.ts` say where the light comes from and what colour it has. The game lights
+everybody with the same numbers, so never paint a shadow into a sprite.
 
 **The hero** is a set of joints. `sprites/poses.ts` has the places of head, hands and feet for every frame,
 `sprites/outfit.ts` paints each piece of gear on them, one layer at a time, and `src/scene/look.ts` lays the layers worn

@@ -27,6 +27,9 @@ export class Creature {
   private lunge = 0;
   private hard = false;
   private going = 0;
+  private coming = 0;
+  private shoved = 0;
+  private pushed = 1;
   private goal: readonly [number, number];
   private rest = Math.random() * 3;
   private side = Math.random() < 0.5 ? 1 : -1;
@@ -61,6 +64,22 @@ export class Creature {
     this.knock.push(Math.sign(this.x - from || 1) * (hard ? 150 : 80));
     this.squash.push(hard ? -5.4 : -3);
   }
+  /** Comes closer, to be at a point in so many seconds. */
+  approach(x: number, y: number, left: number, dt: number): void {
+    if (this.shoved > 1) return;
+    const [dx, dy] = [x - this.x, y - this.y];
+    if (Math.hypot(dx, dy) < 0.3) return;
+    // Never at a leap, even when the game says it is there already.
+    const share = Math.min(1, dt / Math.max(dt, left), (190 * dt) / Math.hypot(dx, dy));
+    this.x += dx * share;
+    this.y += dy * share;
+    this.coming = 0.15;
+  }
+  /** Washed back a good way. */
+  shove(from: number): void {
+    this.shoved = 26;
+    this.pushed = Math.sign(this.x - from) || 1;
+  }
   /** Its own blow has just landed. */
   strike(heavy: boolean): void {
     this.lunge = REACH;
@@ -83,7 +102,13 @@ export class Creature {
     this.squash.update(dt);
     if (fighting) {
       this.side = Math.sign(hero - this.x) || this.side;
-      this.going += (0 - this.going) * Math.min(1, dt * 8);
+      this.coming = Math.max(0, this.coming - dt);
+      this.going += ((this.coming > 0 ? 1 : 0) - this.going) * Math.min(1, dt * 8);
+      if (this.shoved > 0.5) {
+        const step = this.shoved * Math.min(1, dt * 9);
+        this.x = Math.max(12, Math.min(228, this.x + this.pushed * step));
+        this.shoved -= step;
+      }
       return;
     }
     // Left alone, it potters: a few steps, a look around, a few steps back.

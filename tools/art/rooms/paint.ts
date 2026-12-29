@@ -1168,7 +1168,7 @@ function castShadows(s: Surface, things: readonly Placed[], look: Look, blocked:
 }
 
 function paintFlowers(s: Surface, land: Land, x: number, y: number, v: number): void {
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 5; i++) {
     const [fx, fy] = [x - 7 + Math.floor(hash(i, v, 3) * 28) / 2, y - 11 + Math.floor(hash(i, v, 4) * 22) / 2];
     const colour = land.flowers[i % land.flowers.length] as Colour;
     const shade = blend(colour, land.ground[1], 0.3);

@@ -16,6 +16,7 @@ import {
 } from '../../game/content/materials.ts';
 import { POTIONS, type Potion, potionPower } from '../../game/content/potions.ts';
 import { LEVEL_XP, MAX_LEVEL, SKILL_IDS, SKILLS, type SkillId, TALENT_IDS, TALENTS } from '../../game/content/skills.ts';
+import { CASTS, EFFECTS, SPELLS } from '../../game/content/spells.ts';
 import { levelOf, regionOfTier, TIERS } from '../../game/content/tiers.ts';
 import { growTime, PATCHES, seedPrice } from '../../game/content/village.ts';
 import type { Stance, Task } from '../../game/state.ts';
@@ -25,7 +26,7 @@ import { interest, stock } from '../../game/systems/growth.ts';
 import { forgeOdds } from '../../game/systems/loot.ts';
 import { toggleDrink } from '../../game/systems/magic.ts';
 import { burnChance, buyTool, forgeXp, isBlunt, nextTool, recipe, workTime } from '../../game/systems/work.ts';
-import { abilitySprite, sprite, toolSprite } from '../../scene/look.ts';
+import { abilitySprite, spellSprite, sprite, toolSprite } from '../../scene/look.ts';
 import type { PanelBuilder, Ui } from '../context.ts';
 import { icon } from '../icon.ts';
 import { tip } from '../tooltip.ts';
@@ -574,6 +575,69 @@ function hunting(ui: Ui, live: Live): HTMLElement[] {
   ];
 }
 
+/** All the spells a staff can cast, and which of them it should. */
+function spellbook(ui: Ui, live: Live): HTMLElement[] {
+  const { game } = ui;
+  const { state } = game;
+  const staff = (): number => (state.gear.weapon?.kind === 'staff' ? state.gear.weapon.tier : -1);
+  const pick = (t: number | null): void => {
+    state.spell = t;
+    game.changed();
+    ui.click();
+    live.update();
+  };
+  return [
+    heading('Spells'),
+    live.part(staff, () =>
+      note(
+        staff() < 0
+          ? 'With a staff in hand you fight from afar. Spells hit much harder than blades, cost runes, and dislike metal armour.'
+          : `Your staff casts the best spell there are runes for, or the one you press. One rune is good for ${CASTS} casts.`,
+      ),
+    ),
+    live.part(
+      () => `${staff()}/${state.spell}/${game.derived.spell}`,
+      (inner) =>
+        SPELLS.map((s, t) => {
+          const id = materialId('rune', t);
+          const can = t <= staff();
+          const tile = tip(
+            button(
+              'slot tile',
+              () => (can ? pick(state.spell === t ? null : t) : ui.say(`${s.name} needs a ${METAL_NAMES[t]} staff or better.`)),
+              icon(spellSprite(t)),
+            ),
+            () => [
+              el('b', '', s.name),
+              s.text,
+              el(
+                'small',
+                '',
+                `${EFFECTS[s.does]}. ${CASTS} casts to a ${materialName(id).toLowerCase()}, you have ${short(stock(game, id))}`,
+              ),
+              can
+                ? el(
+                    'span',
+                    'good',
+                    state.spell === t
+                      ? 'Chosen. Press again for the best there is'
+                      : game.derived.spell === t
+                        ? 'In your staff now'
+                        : 'Press to cast this one',
+                  )
+                : el('span', 'bad', `Needs a ${METAL_NAMES[t]} staff or better, Magic ${levelOf(t)}`),
+            ],
+          );
+          tile.append(can ? inner.text(() => short(stock(game, id)), 'count') : el('span', 'needs', String(levelOf(t))));
+          tile.classList.toggle('locked', !can);
+          tile.classList.toggle('on', state.spell === t || (state.spell === null && game.derived.spell === t));
+          return tile;
+        }),
+      'tiles five',
+    ),
+  ];
+}
+
 function spells(ui: Ui, live: Live): HTMLElement[] {
   const { game } = ui;
   return [
@@ -712,6 +776,7 @@ export const skillsPanel: PanelBuilder = (ui, live) => {
       else if (id === 'farm') body.push(...farmPage(ui, inner));
       else if (id === 'hunt') body.push(...hunting(ui, inner));
       else if (job) {
+        if (id === 'magic') body.push(...spellbook(ui, inner));
         body.push(
           heading(
             { wood: 'Trees', mine: 'Rocks', fish: 'Waters', magic: 'Standing stones', smith: 'Smelting', cook: 'Hearth', brew: 'Cauldron' }[

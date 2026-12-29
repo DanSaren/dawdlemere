@@ -10,6 +10,7 @@ import type { Effects } from './effects.ts';
 import { HANDS } from './light.ts';
 import { ALL_POSES, Figure, heroKey, heroWear, itemSprite, poseOf, toolSprite, type Way } from './look.ts';
 import { type Cue, clamp, easeInOut, Player, Spring } from './motion.ts';
+import { GLOWS } from './spells.ts';
 import type { Wildlife } from './wildlife.ts';
 
 type Point = readonly [x: number, y: number];
@@ -29,6 +30,7 @@ const WAYS: Readonly<Record<string, { wind: readonly [number, number]; hit: read
   upcut: { wind: [0, 1], hit: [2, 3, 4] },
   thrust: { wind: [0, 1], hit: [2, 3, 4] },
   mine: { wind: [1, 2], hit: [3, 4, 6] },
+  cast: { wind: [2, 3], hit: [4, 5, 6] },
 };
 const FENCING: Partial<Record<Kind, readonly string[]>> = {
   sword: ['slash', 'upcut'],
@@ -36,12 +38,17 @@ const FENCING: Partial<Record<Kind, readonly string[]>> = {
   spear: ['thrust', 'thrust', 'slash'],
   axe: ['mine', 'slash'],
   hammer: ['mine', 'slash'],
-  staff: ['upcut', 'thrust'],
+  staff: ['cast'],
 };
 const WIND = 0.28;
+/** A spell takes longer to gather than a blade to lift. */
+const GATHER = 0.6;
 const STRIKE = [0.05, 0.13, 0.13] as const;
 /** Where a hand grips a tool, from the middle of its picture. */
 const GRIP: Point = [-4.6, 4.6];
+/** A staff is held in the middle, and its end is on the ground. */
+const STAFF_GRIP: Point = [-1.4, 1.4];
+const STAFF_TIP = 10.5;
 
 const toolOf = (job: string): ToolId | undefined =>
   TOOL_IDS.find((t) => (TOOLS[t].jobs as readonly string[]).includes(job === 'forge' ? 'smelt' : job));
@@ -108,6 +115,18 @@ export class Performer {
   strike(): void {
     this.striking = 0;
     this.bump.push(this.side * 95);
+  }
+  /** Lets a spell go. Returns where it leaves the staff. */
+  release(): [number, number] {
+    this.striking = 0;
+    this.bump.push(-this.side * 55);
+    return this.tip(HANDS.cast?.[4] ?? [7, -10, -40, 0], STAFF_TIP);
+  }
+  /** How far a spell has been gathered, from 0 to 1. */
+  private get gathered(): number {
+    const { act } = this.game.state;
+    if (act.phase !== 'fight' || this.moving || this.striking >= 0 || !act.foe) return 0;
+    return clamp(1 - act.swing / GATHER);
   }
   hurt(heavy: boolean): void {
     this.flash = 0.09;
@@ -231,7 +250,9 @@ export class Performer {
         return { name: `hero-${act}` as PoseName, frame, act };
       }
       const until = state.act.swing;
-      if (until < WIND) return { name: `hero-${act}` as PoseName, frame: until > WIND * 0.6 ? wind[0] : wind[1], act };
+      const wait = act === 'cast' ? GATHER : WIND;
+      if (until < wait) return { name: `hero-${act}` as PoseName, frame: until > wait * 0.6 ? wind[0] : wind[1], act };
+      if (act === 'cast') return { name: 'hero-cast', frame: Math.floor(this.time * 2.2) % 2, act };
       return { name: 'hero-ready', frame: Math.floor(this.time * 2.6) % 2, act: 'ready' };
     }
     return { name: poseOf(this.way), frame: 0 };
@@ -258,7 +279,8 @@ export class Performer {
     const k = FINE * this.atlas.size;
     const size = image.width / k;
     const a = (Math.round(degrees / 5) * 5 * Math.PI) / 180;
-    const [gx, gy] = [GRIP[0] * Math.cos(a) - GRIP[1] * Math.sin(a), GRIP[0] * Math.sin(a) + GRIP[1] * Math.cos(a)];
+    const [u, v] = name.startsWith('staff-') ? STAFF_GRIP : GRIP;
+    const [gx, gy] = [u * Math.cos(a) - v * Math.sin(a), u * Math.sin(a) + v * Math.cos(a)];
     pen.save();
     pen.translate(snap(x), snap(y));
     if (this.side < 0) pen.scale(-1, 1);
@@ -301,13 +323,72 @@ export class Performer {
       );
     this.figure.draw(pen, name, x, y, look);
     if (hand && tool && !hand[3]) this.hold(pen, tool, hand, x, y);
-    if (move && this.striking >= 0 && this.striking < 0.17) this.smear(pen, move, x, y);
+    if (move === 'cast' && hand) this.gather(pen, hand);
+    else if (move && this.striking >= 0 && this.striking < 0.17) this.smear(pen, move, x, y);
     if (this.pose > 0) {
       const up = easeInOut((1.7 - this.pose) * 5);
       atlas.draw(pen, this.held, x, y - 18 - up * 3 - Math.sin(this.time * 5) * 0.5, { plain: true });
     }
     if (act.shield > 0) atlas.draw(pen, gear.shield ? itemSprite(gear.shield) : 'skill-guard', x + (left ? -8 : 8), y - 1);
     if (this.working && this.job === 'fish' && hand) this.drawLine(pen, hand);
+  }
+
+  /** Light that collects at the end of the staff, and goes with the spell. */
+  private gather(pen: CanvasRenderingContext2D, hand: readonly [number, number, number, number]): void {
+    const [light, dark] = GLOWS[(this.game.derived.spell ?? -1) + 1] as (typeof GLOWS)[number];
+    const [x, y] = this.tip(hand, STAFF_TIP);
+    const g = this.gathered;
+    const flash = this.striking >= 0 ? clamp(1 - this.striking / 0.14) : 0;
+    const r = 1.2 + easeInOut(g) * 3 + flash * 3 + Math.sin(this.time * 7) * 0.3;
+    pen.fillStyle = dark;
+    pen.globalAlpha = 0.35 + g * 0.2;
+    pen.beginPath();
+    pen.arc(snap(x), snap(y), r * 1.6, 0, Math.PI * 2);
+    pen.fill();
+    pen.globalAlpha = 1;
+    pen.fillStyle = light;
+    pen.beginPath();
+    pen.arc(snap(x), snap(y), r * 0.85, 0, Math.PI * 2);
+    pen.fill();
+    pen.fillStyle = '#ffffff';
+    pen.fillRect(snap(x - r * 0.3), snap(y - r * 0.45), snap(Math.max(0.5, r * 0.45)), snap(Math.max(0.5, r * 0.45)));
+    // Motes are drawn in from all around while it grows.
+    if (g > 0)
+      for (let i = 0; i < 6; i++) {
+        const a = i * 1.05 + this.time * 2;
+        const d = ((1 - ((this.time * 1.9 + i * 0.31) % 1)) * 11 + 2) * (0.6 + g * 0.4);
+        pen.fillStyle = i % 2 ? light : dark;
+        pen.fillRect(snap(x + Math.cos(a) * d), snap(y + Math.sin(a) * d), 1, 1);
+      }
+  }
+
+  /** Signs that turn on the ground around whoever is casting. */
+  circle(pen: CanvasRenderingContext2D): void {
+    const g = easeInOut(this.gathered);
+    if (g <= 0 || this.game.derived.spell === null) return;
+    const [light, dark] = GLOWS[this.game.derived.spell + 1] as (typeof GLOWS)[number];
+    const [wide, tall] = [14 * (0.6 + g * 0.4), 5.4 * (0.6 + g * 0.4)];
+    const [x, y] = [snap(this.x), snap(this.y - 0.5)];
+    pen.globalAlpha = g * 0.8;
+    pen.strokeStyle = dark;
+    pen.lineWidth = 1;
+    pen.beginPath();
+    pen.ellipse(x, y, wide, tall, 0, 0, Math.PI * 2);
+    pen.stroke();
+    pen.strokeStyle = light;
+    pen.lineWidth = 0.5;
+    pen.beginPath();
+    pen.ellipse(x, y, wide - 2.5, tall - 1.2, 0, 0, Math.PI * 2);
+    pen.stroke();
+    pen.lineWidth = 1;
+    pen.fillStyle = light;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + this.time * 1.4;
+      const [mx, my] = [snap(x + Math.cos(a) * wide), snap(y + Math.sin(a) * tall)];
+      pen.fillRect(mx - 0.5, my - (i % 2 ? 1.5 : 1), 1, i % 2 ? 2.5 : 1.5);
+      if (i % 2) pen.fillRect(mx - 1, my - 0.5, 2, 0.5);
+    }
+    pen.globalAlpha = 1;
   }
 
   /** The air the blade has just gone through. */

@@ -1,3 +1,4 @@
+import { APPROACH } from './content/spells.ts';
 import { BOSS, BOSS_HP, FIELDS, type Field, foeBite, foeHp, foeThreat } from './content/world.ts';
 import type { Game } from './game.ts';
 import { taken } from './systems/combat.ts';
@@ -12,7 +13,9 @@ export function outlook(g: Game, field: number, boss = false): { seconds: number
   const seconds = Math.max(d.swing, ((foeHp(field) * (boss ? (BOSS_HP[Math.floor(field / 3)] as number) : monster.hp)) / blow) * d.swing);
   const pace = boss ? BOSS.pace : monster.pace;
   const bite = foeBite(field) * (boss ? BOSS.bite * 1.6 : monster.bite) * taken(foeThreat(field), d.guard);
-  const cost = (Math.floor(seconds / pace + 0.3) * bite) / d.maxHp;
+  // Those who cast have some seconds to themselves before anybody is near.
+  const near = Math.max(0, seconds - (d.spell === null ? 0 : APPROACH));
+  const cost = (Math.floor(near / pace + 0.3) * bite) / d.maxHp;
   // A guardian is one long fight with meals in between; a field is many short ones.
   const limits = boss ? [1, 2.2, 4.5] : [0.2, 0.5, 0.95];
   const danger = limits.filter((l) => cost > l).length as 0 | 1 | 2 | 3;

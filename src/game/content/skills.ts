@@ -27,8 +27,8 @@ export const SKILLS: Readonly<Record<SkillId, Skill>> = {
   magic: {
     name: 'Magic',
     icon: 'skill-magic',
-    gives: 'Spells, enchantments, staves and robes',
-    how: 'Draw runes from standing stones, enchant gear, or fight with a staff.',
+    gives: '+2% spell damage a level, better staves and robes, enchantments',
+    how: 'Cast spells with a staff, draw runes from standing stones, or enchant gear.',
   },
   wood: { name: 'Woodcutting', icon: 'skill-wood', gives: 'New trees, faster felling', how: 'Fell trees.' },
   mine: { name: 'Mining', icon: 'skill-mine', gives: 'New ores, faster mining', how: 'Break rocks.' },

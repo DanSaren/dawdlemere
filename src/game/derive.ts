@@ -12,9 +12,11 @@ import {
   UNIQUES,
   type Unique,
 } from './content/items.ts';
+import { materialId } from './content/materials.ts';
 import { POTIONS, type Potion, potionPower } from './content/potions.ts';
 import { SECRET_WISDOM } from './content/secrets.ts';
 import { levelAt, SKILL_IDS, type SkillId, TALENT_IDS, TALENTS, type TalentId } from './content/skills.ts';
+import { SPARK, spellStrength } from './content/spells.ts';
 import { levelOf } from './content/tiers.ts';
 import { BUILDINGS, LANTERN_BONUS, patchesOpen, SUPPLIED } from './content/village.ts';
 import { CURIO_STARS, FIELDS } from './content/world.ts';
@@ -41,7 +43,12 @@ export interface Derived {
   /** Health that comes back by itself, as a share of all of it, each second. */
   readonly regrow: number;
   readonly abilityPower: number;
+  /** What magic does, metal and all, compared with a beginner in linen. */
   readonly spellPower: number;
+  /** What metal leaves of it. */
+  readonly unmetalled: number;
+  /** The spell a staff in hand casts now, by tier; -1 for a spark, null without a staff. */
+  readonly spell: number | null;
   readonly cooldown: number;
   /** Damage to guardians and elites. */
   readonly bossPower: number;
@@ -92,15 +99,15 @@ const WORTH: Stats = {
   hearty: 0.8,
   craft: 0.4,
 };
-/** One number to compare two pieces for the same slot. */
-export function itemWorth(i: Item): number {
-  const { swing, slot, innate } = KIND[i.kind];
+/** One number to compare two pieces for the same slot. Somebody who casts wants cloth and Arcana, and no metal. */
+export function itemWorth(i: Item, mage = false): number {
+  const { swing, slot, innate, metal } = KIND[i.kind];
   const plain = scale(i.tier) * RARITY_POWER[i.rarity];
   let extra = i.unique ? 0.25 : 0;
-  for (const id of STAT_IDS) extra += ((i.stats[id] ?? 0) + (innate?.[id] ?? 0)) * WORTH[id];
+  for (const id of STAT_IDS) extra += ((i.stats[id] ?? 0) + (innate?.[id] ?? 0)) * (mage && id === 'arcane' ? 1 : WORTH[id]);
   if (i.enchant) extra += 0.03 * i.enchant.rank;
   if (slot === 'ring' || slot === 'amulet') return extra * (1 + i.tier * 0.05) + 0.001;
-  const base = slot === 'weapon' ? itemPower(i) / (swing as number) : itemGuard(i);
+  const base = slot === 'weapon' ? itemPower(i) / (swing as number) : itemGuard(i) * (mage && metal ? 0.35 : 1);
   // Bonuses on a glove matter as much as those on a plate, so they weigh against the tier, not the glove.
   return slot === 'weapon' || slot === 'body' ? base * (1 + extra) : base + plain * extra;
 }
@@ -135,6 +142,18 @@ function gatherStats(state: State, brewing: number, gifts: Record<string, number
   stats.might += gifts.foundry ?? 0;
   stats.wisdom += (gifts.clockmaker ?? 0) + (state.spots.length + state.songs.length + state.deeds.length) * SECRET_WISDOM;
   return stats;
+}
+
+/** Whether there is something to cast a spell with: a rune in the bank, or what is left of one. */
+export const loaded = ({ bank, charge }: State, tier: number): boolean =>
+  (bank[materialId('rune', tier)] ?? 0) > 0 || (charge.tier === tier && charge.left > 0);
+export const isMage = ({ gear }: Pick<State, 'gear'>): boolean => gear.weapon?.kind === 'staff';
+/** The spell that was asked for, or the best below it that there are runes for. */
+function castable(state: State): number | null {
+  const { weapon } = state.gear;
+  if (weapon?.kind !== 'staff') return null;
+  for (let t = Math.min(weapon.tier, state.spell ?? weapon.tier); t >= 0; t--) if (loaded(state, t)) return t;
+  return SPARK;
 }
 
 export function derive(state: State): Derived {
@@ -172,7 +191,10 @@ export function derive(state: State): Derived {
   const power = weapon ? itemPower(weapon) : 3;
   const armour = SLOTS.reduce((sum, slot) => sum + (gear[slot] ? itemGuard(gear[slot] as Item) : 0), 1.5);
   const haste = Math.max(0.5, 1 + stats.swift) * (state.buffs.hurry ? 1.6 : 1);
-  const trained = weapon?.kind === 'staff' ? levels.magic : levels.attack;
+  const spell = castable(state);
+  const unmetalled = 1 - SLOTS.reduce((sum, slot) => sum + (gear[slot] ? (KIND[(gear[slot] as Item).kind].metal ?? 0) : 0), 0);
+  const trained = spell === null ? levels.attack : levels.magic;
+  const magic = spell === null ? 1 : spellStrength(spell, weapon?.tier ?? 0) * (1 + stats.arcane) * unmetalled;
 
   const abilities: AbilityId[] = ['shield'];
   for (const id of ['spin', 'ember', 'mend', 'starfall'] as const) if (talents.has(id)) abilities.push(id);
@@ -185,7 +207,7 @@ export function derive(state: State): Derived {
     stats,
     perks,
     maxHp: Math.round(hearts * HEART * (1 + stats.hearty)),
-    attack: power * (1 + 0.02 * (trained - 1)) * (1 + stats.might) * (stance === 'bold' ? 1.1 : 1),
+    attack: power * magic * (1 + 0.02 * (trained - 1)) * (1 + stats.might) * (stance === 'bold' ? 1.1 : 1),
     swing: (weapon ? (KIND[weapon.kind].swing as number) : 1.4) / haste / (talents.has('flurry') ? 1.1 : 1),
     guard: armour * (1 + 0.02 * (levels.defence - 1)) * (1 + stats.ward) * (stance === 'wary' ? 1.2 : 1),
     crit: Math.min(0.75, 0.05 + stats.keen),
@@ -197,7 +219,9 @@ export function derive(state: State): Derived {
     heal: (perks.has('feast') ? 2 : 1) * (wish('fare') ? 1.3 : 1) * (1 + (gifts.beehive ?? 0)),
     regrow: 0.004 * (1 + 0.01 * levels.health) * (1 + drunk('regrow')),
     abilityPower: wish('fireworks') ? 1.35 : 1,
-    spellPower: (1 + stats.arcane) * (1 + 0.01 * levels.magic),
+    spellPower: (1 + stats.arcane) * (1 + 0.01 * levels.magic) * unmetalled,
+    unmetalled,
+    spell,
     cooldown: (perks.has('hourglass') ? 0.7 : 1) * (1 - Math.min(0.4, drunk('ready'))),
     bossPower: (wish('masks') ? 1.3 : 1) * (perks.has('giant') ? 1.25 : 1) * (weapon?.kind === 'spear' ? 1.15 : 1),
     abilities,

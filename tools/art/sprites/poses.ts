@@ -256,6 +256,16 @@ export const ACTS: Record<string, readonly Held[]> = {
     },
     { lean: 1, sink: 0.3, feet: WIDE_STANCE, near: [4, -7], far: [1, -7], tool: -8 },
   ],
+  // The staff goes back and up, gathers itself, and is thrown forward without ever leaving the hand.
+  cast: [
+    { lean: 0.3, feet: WIDE_STANCE, near: [5.4, -7], far: [2.4, -5], tool: -82 },
+    { lean: 0.3, sink: 0.3, feet: WIDE_STANCE, near: [5.4, -6.7], far: [2.4, -4.8], tool: -81 },
+    { lean: -0.8, sink: -0.1, feet: WIDE_STANCE, near: [3, -10], far: [6.2, -9], tool: -98 },
+    { lean: -1.7, sink: -0.5, nod: -0.6, feet: WIDE_STANCE, near: [1.2, -13.4], far: [7, -11.4], tool: -112 },
+    { lean: 2.4, sink: 0.4, feet: LUNGE, near: [7.4, -9.8], far: [-2, -8], tool: -40 },
+    { lean: 3, sink: 0.8, nod: 0.3, feet: LUNGE, near: [7.8, -8.4], far: [-3, -7.6], tool: -26 },
+    { lean: 1, sink: 0.3, feet: WIDE_STANCE, near: [6, -7.4], far: [1, -6], tool: -62 },
+  ],
   ready: [
     { lean: 0.6, sink: 0.3, feet: WIDE_STANCE, near: [4.6, -7], far: [5, -9], tool: -46 },
     { lean: 0.6, sink: 0.6, feet: WIDE_STANCE, near: [4.6, -6.6], far: [5, -8.6], tool: -44 },

@@ -29,6 +29,8 @@ export interface Foe {
   blows: number;
   /** Seconds until a heavy blow lands; 0 when none is coming. */
   windup: number;
+  /** Seconds until it has come close enough to hit back. */
+  reach: number;
   stun: number;
   burn: number;
   burnPower: number;
@@ -73,6 +75,10 @@ export interface State {
   xp: Record<SkillId, number>;
   hp: number;
   gear: Partial<Record<Slot, Item>>;
+  /** The spell to cast, by its tier; null for the best there are runes for. */
+  spell: number | null;
+  /** The rune in the staff, and how many casts are left in it. */
+  charge: { tier: number; left: number };
   bag: Item[];
   nextItem: number;
   stance: Stance;
@@ -187,6 +193,8 @@ export function newState(seed = 1): State {
       weapon: { id: 1, kind: 'sword', tier: 0, rarity: 0, stats: {} },
       body: { id: 2, kind: 'tunic', tier: 0, rarity: 0, stats: {} },
     },
+    spell: null,
+    charge: { tier: 0, left: 0 },
     bag: [],
     nextItem: 3,
     stance: 'even',

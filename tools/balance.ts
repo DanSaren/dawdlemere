@@ -1,6 +1,6 @@
 /**
  * Plays the game by itself, the way a player with other things to do would,
- * and prints when things happen: node tools/balance.ts [hours] [checks per hour] [seed]
+ * and prints when things happen: node tools/balance.ts [hours] [checks per hour] [seed] [mage]
  * Hours are hours of the game running, since nothing happens while it is closed.
  */
 import { short, span } from '../src/core/format.ts';
@@ -12,7 +12,7 @@ import { SKILL_IDS } from '../src/game/content/skills.ts';
 import { levelOf, regionOfTier, TIERS, tierOfField } from '../src/game/content/tiers.ts';
 import { BUILDINGS, WISHES } from '../src/game/content/village.ts';
 import { FIELDS, foeThreat, REGIONS } from '../src/game/content/world.ts';
-import { itemWorth } from '../src/game/derive.ts';
+import { canWear, isMage, itemWorth } from '../src/game/derive.ts';
 import { Game } from '../src/game/game.ts';
 import { outlook } from '../src/game/odds.ts';
 import { newState, type Task } from '../src/game/state.ts';
@@ -25,6 +25,8 @@ import { build, buyWish, claimQuest, festivalPrice, holdFestival, nextLevel } fr
 import { buyTool, nextTool, recipe } from '../src/game/systems/work.ts';
 
 const [hours = 60, checks = 8, seed = 1] = process.argv.slice(2).map(Number);
+/** Casts instead of swinging, as soon as there is a staff. */
+const mage = process.argv[5] === 'mage';
 const g = new Game(newState(seed));
 const s = g.state;
 const log = (text: string): void => console.log(`${span(s.time).padStart(9)}  ${text}`);
@@ -83,10 +85,18 @@ function toPay(price: Price, patience: number): Task | null {
   return null;
 }
 
-const ARMOUR: Kind[] = ['shield', 'plate', 'helm', 'boots', 'gloves', 'cloak'];
+const ARMOUR: Kind[] = mage ? ['robe', 'hat', 'boots', 'gloves', 'cloak'] : ['shield', 'plate', 'helm', 'boots', 'gloves', 'cloak'];
 
 function shop(): void {
   while (claimQuest(g));
+  // Changing over to the staff, and out of the metal, is a decision, not an improvement.
+  if (mage) {
+    const staff = s.bag
+      .filter((i) => i.kind === 'staff' && canWear(levels(), i))
+      .sort((a, b) => itemWorth(b, true) - itemWorth(a, true))[0];
+    if (staff && !isMage(s)) g.wear(staff);
+    if (isMage(s)) for (const slot of SLOTS) if (s.gear[slot] && KIND[s.gear[slot].kind].metal) g.takeOff(slot);
+  }
   for (const item of bestInBag(g)) g.wear(item);
   if (s.bag.length > 22) g.salvage(s.bag.filter((i) => !i.unique && itemWorth(i) < itemWorth(s.gear[KIND[i.kind].slot] ?? i) * 1.3));
   if (Object.keys(s.trinkets).length) sellTrinkets(g);
@@ -122,14 +132,18 @@ function choose(): [string, Task] {
     if (task) return ['food', task];
   }
   // Gear of the best metal for every place that lags behind it.
-  const smith = Math.min(reach('smith'), Math.max(reach('attack'), reach('defence')));
+  const smith = Math.min(reach('smith'), Math.max(reach(mage ? 'magic' : 'attack'), reach('defence')));
   const wanted = Math.min(9, tierOfField(field));
-  const arm: Kind = s.gear.weapon?.kind === 'staff' ? 'staff' : 'sword';
+  const arm: Kind = mage ? 'staff' : 'sword';
+  if (isMage(s) && stock(g, materialId('rune', s.gear.weapon?.tier ?? 0)) < 30) {
+    const task = toGet(materialId('rune', s.gear.weapon?.tier ?? 0), 120);
+    if (task) return ['runes', task];
+  }
   for (const kind of [arm, ...ARMOUR]) {
     const worn = s.gear[KIND[kind].slot];
     const tier = Math.min(wanted, Math.max(smith, 0));
     // A few tries are enough: what is worn may simply be better.
-    if ((worn && worn.tier >= tier) || (forged.get(`${kind}/${tier}`) ?? 0) > 5) continue;
+    if ((worn && worn.tier >= tier && (kind !== 'staff' || worn.kind === 'staff')) || (forged.get(`${kind}/${tier}`) ?? 0) > 5) continue;
     if (levels()[KIND[kind].needs ?? 'defence'] < levelOf(tier)) continue;
     const task: Task = { kind: 'forge', item: kind, tier };
     if (!g.refusal(task)) return ['forge', task];

@@ -44,7 +44,7 @@ const leaf =
         [2, 2, r[1]],
       ]);
   };
-const twig: Mark = (s, x, y, roll) => {
+const _twig: Mark = (s, x, y, roll) => {
   const n = 6 + (Math.floor(roll * 60) % 6);
   for (let i = 0; i < n; i++)
     s.dot(x + i, y + Math.round(i * 0.35), i % 4 === 1 ? R.bark[3] : R.bark[2]).dot(x + i, y + 1 + Math.round(i * 0.35), SHADE);
@@ -105,7 +105,7 @@ const bloom =
     }
   };
 /** A patch of clover or moss, darker than the lawn around it. */
-const patch =
+const _patch =
   (dark: Colour, light: Colour, wide = 13): Mark =>
   (s, x, y, roll) => {
     for (let j = -wide * 0.55; j < wide * 0.55; j++)
@@ -163,148 +163,71 @@ function tablesOf(look: Look, t: Tones): { grass: Table; path: Table; floor: Tab
     case 'meadow':
       return {
         grass: [
-          [34, tall],
-          [26, bloom([WHITE, R.gold[4], R.pink[3]], t.dark)],
-          [15, patch(blend(t.dark, t.base, 0.3), blend(t.patch, R.leaf[4], 0.3))],
-          [22, leaf([R.leaf, R.gold, R.autumn])],
-          [8, twig],
-          [9, stones(R.stone)],
+          [16, tall],
+          [9, bloom([WHITE, R.gold[4], R.pink[3]], t.dark)],
         ],
-        path: [
-          [26, stones(R.stone)],
-          [16, leaf([R.leaf, R.autumn])],
-          [3, puddle(blend(R.blue[2], R.wood[2], 0.35), R.blue[4], blend(R.wood[1], INK, 0.2))],
-          [10, twig],
-        ],
+        path: [[9, stones(R.stone)]],
         floor: none,
       };
     case 'forest':
       return {
         grass: [
-          [40, leaf([R.autumn, R.copper, R.moss])],
-          [30, tall],
-          [18, twig],
-          [16, patch(R.pine[1], R.moss[3], 16)],
-          [12, bloom([R.violet[3], R.ice[3]], t.dark)],
-          [8, stones(R.bark)],
+          [16, tall],
+          [8, leaf([R.autumn, R.copper, R.moss])],
+          [5, bloom([R.violet[3], R.ice[3]], t.dark)],
         ],
-        path: [
-          [44, leaf([R.autumn, R.copper, R.pine])],
-          [18, twig],
-          [12, stones(R.bark)],
-        ],
+        path: [[12, leaf([R.autumn, R.copper, R.pine])]],
         floor: none,
       };
     case 'hills':
       return {
         grass: [
-          [34, clump(blend(t.dark, INK, 0.2), t.dark, R.gold[3])],
-          [24, stones(R.bark)],
-          [10, crack(blend(t.dark, INK, 0.4), t.patch)],
-          [16, leaf([R.copper, R.red, R.gold])],
-          [8, twig],
-          [8, bloom([R.gold[4], R.red[3]], t.dark)],
+          [16, clump(blend(t.dark, INK, 0.2), t.dark, R.gold[3])],
+          [7, stones(R.bark)],
         ],
-        path: [
-          [34, stones(R.stone)],
-          [8, leaf([R.copper, R.gold])],
-          [6, crack(blend(t.dark, INK, 0.3), R.cream[3])],
-        ],
+        path: [[10, stones(R.stone)]],
         floor: none,
       };
     case 'marsh':
       return {
         grass: [
-          [38, tall],
-          [14, puddle(R.teal[1], R.teal[3], blend(t.dark, INK, 0.3))],
-          [18, patch(R.moss[1], R.moss[4], 14)],
-          [14, stones(R.slate)],
-          [14, twig],
-          [10, bloom([R.cream[3], R.pink[3]], t.dark)],
+          [16, tall],
+          [6, puddle(R.teal[1], R.teal[3], blend(t.dark, INK, 0.3))],
         ],
         path: [
-          [20, stones(R.slate)],
-          [10, puddle(R.teal[1], R.teal[3], R.slate[1])],
-          [18, patch(R.moss[1], R.moss[3], 9)],
-          [8, crack(R.slate[1], R.stone[3])],
+          [7, stones(R.slate)],
+          [4, crack(R.slate[1], R.stone[3])],
         ],
         floor: none,
       };
     case 'snow':
       return {
         grass: [
-          [30, drift],
-          [5, footprints],
-          [10, twig],
-          [10, stones(R.slate)],
-          [10, crack(R.ice[2], WHITE)],
+          [12, drift],
+          [3, footprints],
         ],
-        path: [
-          [18, stones(R.slate)],
-          [16, drift],
-          [6, crack(R.ice[1], WHITE)],
-        ],
+        path: [[7, stones(R.slate)]],
         floor: none,
       };
     case 'cellar':
-      return {
-        grass: none,
-        path: none,
-        floor: [
-          [20, leaf([R.hair, R.leaf])],
-          [16, stones(R.bark)],
-          [10, twig],
-        ],
-      };
+      return { grass: none, path: none, floor: [[5, stones(R.bark)]] };
     case 'oak':
-      return {
-        grass: none,
-        path: none,
-        floor: [
-          [34, leaf([R.autumn, R.leaf, R.moss])],
-          [14, twig],
-          [12, patch(R.moss[1], R.moss[3], 12)],
-        ],
-      };
+      return { grass: none, path: none, floor: [[8, leaf([R.autumn, R.leaf, R.moss])]] };
     case 'mine':
       return {
         grass: none,
         path: none,
         floor: [
-          [34, stones(R.stone)],
-          [14, crack(R.bark[0], R.bark[3])],
-          [10, stones(R.blue)],
+          [7, stones(R.stone)],
+          [5, crack(R.bark[0], R.bark[3])],
         ],
       };
     case 'vault':
-      return {
-        grass: none,
-        path: none,
-        floor: [
-          [16, puddle(R.teal[1], R.teal[3], R.slate[1])],
-          [16, stones(R.slate)],
-          [14, patch(R.pine[1], R.pine[3], 12)],
-        ],
-      };
+      return { grass: none, path: none, floor: [[6, puddle(R.teal[1], R.teal[3], R.slate[1])]] };
     case 'belfry':
-      return {
-        grass: none,
-        path: none,
-        floor: [
-          [22, drift],
-          [14, stones(R.slate)],
-          [10, crack(R.night[1], R.iron[3])],
-        ],
-      };
+      return { grass: none, path: none, floor: [[7, drift]] };
     case 'workshop':
-      return {
-        grass: none,
-        path: none,
-        floor: [
-          [20, leaf([R.wood, R.gold])],
-          [10, twig],
-        ],
-      };
+      return { grass: none, path: none, floor: none };
   }
 }
 

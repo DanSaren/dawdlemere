@@ -8,7 +8,7 @@ import { TRINKETS, type Trinket } from '../../game/content/trinkets.ts';
 import { canWear, HEART } from '../../game/derive.ts';
 import { BAG_SIZE } from '../../game/state.ts';
 import { canPay, stock } from '../../game/systems/growth.ts';
-import { bestInBag, isUpgrade, salvageOf, sellTrinkets, trinketWorth } from '../../game/systems/loot.ts';
+import { bestInBag, isSpare, isUpgrade, salvageOf, sellTrinkets, trinketWorth } from '../../game/systems/loot.ts';
 import { enchant, enchantOrder, enchantsFor } from '../../game/systems/magic.ts';
 import type { SpriteName } from '../../scene/atlas.ts';
 import { sprite } from '../../scene/look.ts';
@@ -63,7 +63,7 @@ function figures(ui: Ui, live: Live): HTMLElement {
   return el(
     'div',
     'stats',
-    line('skill-sword', 'Damage', () => short(d().attack, 1), 'What one ordinary blow does'),
+    line('skill-sword', 'Damage', () => short(d().attack, 1), 'What one ordinary blow or spell does'),
     line(
       'ench-storm',
       'Per second',
@@ -74,7 +74,21 @@ function figures(ui: Ui, live: Live): HTMLElement {
     line('skill-vigor', 'Hearts', () => (d().maxHp / HEART).toFixed(1).replace('.0', ''), 'From Health, bells and heart pieces'),
     line('ench-edge', 'Lucky blow', () => percent(d().crit), `Chance to hit ${game.derived.critPower} times as hard`),
     line('boots-3', 'Swiftness', () => `${d().stats.swift < 0 ? '' : '+'}${percent(d().stats.swift)}`, 'Blows, steps and work'),
-    line('skill-magic', 'Spell power', () => `+${percent(d().spellPower - 1)}`, 'From Magic, staves and robes'),
+    tip(
+      el(
+        'div',
+        'stat',
+        icon('skill-magic', 1),
+        el('span', '', 'Magic damage'),
+        live.text(() => `${d().spellPower < 1 ? '−' : '+'}${percent(Math.abs(d().spellPower - 1))}`),
+      ),
+      () => [
+        'From Magic, staves, robes and pointed hats',
+        d().unmetalled < 1
+          ? el('span', 'bad', `The metal you wear swallows ${percent(1 - d().unmetalled)} of it`)
+          : el('small', '', 'Metal armour would swallow some of it'),
+      ],
+    ),
     line('ench-luck', 'Luck', () => `+${percent(d().stats.luck)}`, 'More and better finds'),
     line('book', 'Wisdom', () => `+${percent(d().stats.wisdom)}`, 'More experience'),
   );
@@ -233,7 +247,7 @@ function gearPage(ui: Ui, live: Live): HTMLElement[] {
     ),
     () => state.bag.some((i) => isUpgrade(game, i) && canWear(game.derived.levels, i)),
   );
-  const spare = (): Item[] => state.bag.filter((i) => !i.locked && !i.unique && !isUpgrade(game, i));
+  const spare = (): Item[] => state.bag.filter((i) => !i.locked && !i.unique && isSpare(game, i));
   const melt = tip(
     live.enable(
       button(
@@ -310,7 +324,7 @@ const USES: Record<MaterialKind, string> = {
   ore: 'Two of these and a log make a bar',
   bar: 'For gear, tools and building',
   hide: 'For light armour, gloves, boots and cloaks',
-  rune: 'For enchanting, brewing, staves and robes',
+  rune: 'For casting with a staff, enchanting, brewing, staves and robes',
   fish: 'For cooking',
   meal: 'Eaten when hurt, and brought to festivals',
   crop: 'Feeds a building, fills a flask, or goes to a festival',

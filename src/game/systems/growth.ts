@@ -47,7 +47,10 @@ export function practise(g: Game, skill: SkillId, amount: number, tier: number):
 
 export const stock = (g: Game, id: string): number => g.state.bank[id] ?? 0;
 export function store(g: Game, id: string, count: number): void {
+  const none = !g.state.bank[id];
   g.state.bank[id] = (g.state.bank[id] ?? 0) + count;
+  // The first rune of a kind puts a spell back into the staff.
+  if (none && count > 0 && g.derived.spell !== null && id.startsWith('rune')) g.changed();
 }
 
 export const has = (g: Game, id: string, count: number): boolean => (g.state.bank[id] ?? 0) >= count;

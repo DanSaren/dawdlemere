@@ -30,6 +30,8 @@ Your hero sets out to get them back. You can watch, help, or get on with your wo
   teaches less and less, so the next wood, the next metal and the next road are always worth the walk.
 - **Gear matters.** Eighteen kinds of weapon, armour and jewel in ten metals. Good armour asks for Defence, staves and
   robes for Magic, and all of it for somebody who mined the ore. Enchant it, or take it apart for the next piece.
+- **Two ways to fight.** Up close, in metal, or from afar with a staff: ten spells, one for each kind of rune, that hit
+  harder than any blade and leave you in nothing but a robe.
 - **Some of them have names.** Now and then an elite turns up: rare, tough, and carrying things nobody else does.
 - **Dungeons change the world.** Each of the five hides a treasure that is an ability in a fight and a key outside:
   that cracked boulder on the very first road has been waiting for your bombs.
@@ -39,7 +41,8 @@ Your hero sets out to get them back. You can watch, help, or get on with your wo
   nobody tells you to do. Ask the villagers. Leave the hens alone.
 
 <p align="center"><img src="docs/skills.png" width="49%" alt="Twelve skills, and the waters to fish in"> <img src="docs/elite.png" width="49%" alt="An elite has turned up"></p>
-<p align="center"><img src="docs/guardian.png" width="49%" alt="Nan Longlegs, guardian of the Hollow Oak"> <img src="docs/village.png" width="49%" alt="The village with its lanterns"></p>
+<p align="center"><img src="docs/magic.png" width="49%" alt="A mage in red has just set somebody alight from a safe distance"> <img src="docs/guardian.png" width="49%" alt="Nan Longlegs, guardian of the Hollow Oak"></p>
+<p align="center"><img src="docs/village.png" width="49%" alt="A village with nine houses, and room for one more"></p>
 
 The small button on the picture folds the game down to a little window. On Windows and X11 the desktop app keeps that
 window on top of the others. Wayland leaves that choice to you: look for _Always on top_ in the menu of the title bar.

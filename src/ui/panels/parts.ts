@@ -3,10 +3,11 @@ import { short } from '../../core/format.ts';
 import { type Item, KIND } from '../../game/content/items.ts';
 import { materialName } from '../../game/content/materials.ts';
 import { LESSONS, lessonStep } from '../../game/content/tiers.ts';
-import { itemNeeds, itemWorth } from '../../game/derive.ts';
+import { isMage, itemNeeds, itemWorth } from '../../game/derive.ts';
 import type { Game } from '../../game/game.ts';
 import type { Task } from '../../game/state.ts';
 import { type Price, stock } from '../../game/systems/growth.ts';
+import { otherWay } from '../../game/systems/loot.ts';
 import type { SpriteName } from '../../scene/atlas.ts';
 import { itemSprite, sprite } from '../../scene/look.ts';
 import type { Ui } from '../context.ts';
@@ -73,20 +74,30 @@ export function itemCard(game: Game, item: Item, compare = true): HTMLElement[] 
   if (needs) card.push(el('span', game.derived.levels[needs.skill] >= needs.level ? 'faint' : 'bad', needWords(needs)));
   const worn = game.state.gear[KIND[item.kind].slot];
   if (compare && worn !== item) {
-    const change = worn ? itemWorth(item) / itemWorth(worn) - 1 : 1;
-    card.push(
-      worn
-        ? el(
-            'span',
-            change >= 0 ? 'good' : 'bad',
-            Math.abs(change) < 0.005
-              ? 'As good as what you wear'
-              : change > 3
-                ? 'Far better than what you wear'
-                : `${Math.abs(Math.round(change * 100))}% ${change > 0 ? 'better' : 'worse'} than what you wear`,
-          )
-        : el('span', 'good', 'You wear nothing there yet'),
-    );
+    const mage = isMage(game.state);
+    const change = worn ? itemWorth(item, mage) / itemWorth(worn, mage) - 1 : 1;
+    if (otherWay(game, item))
+      card.push(
+        el(
+          'span',
+          'faint',
+          item.kind === 'staff' ? 'Another way to fight: from afar, in cloth' : 'Another way to fight: up close, in metal',
+        ),
+      );
+    else
+      card.push(
+        worn
+          ? el(
+              'span',
+              change >= 0 ? 'good' : 'bad',
+              Math.abs(change) < 0.005
+                ? 'As good as what you wear'
+                : change > 3
+                  ? 'Far better than what you wear'
+                  : `${Math.abs(Math.round(change * 100))}% ${change > 0 ? 'better' : 'worse'} than what you wear`,
+            )
+          : el('span', 'good', 'You wear nothing there yet'),
+      );
   }
   return card;
 }

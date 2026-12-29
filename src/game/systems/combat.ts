@@ -4,9 +4,10 @@ import { ENCHANTS, type EnchantId } from '../content/enchants.ts';
 import { SLOTS, type Slot } from '../content/items.ts';
 import { MEAL_HEALS, materialId, workXp } from '../content/materials.ts';
 import { BOSS_PETS } from '../content/pets.ts';
+import { APPROACH, CASTS, RETREAT, SPARK, SPELLS } from '../content/spells.ts';
 import { tierOfField } from '../content/tiers.ts';
 import { BOSS, BOSS_HP, ELITE, FIELDS, type Field, foeBite, foeGold, foeHp, foeThreat, foeXp, REGIONS } from '../content/world.ts';
-import { curioStars, HEART } from '../derive.ts';
+import { curioStars, HEART, isMage, loaded } from '../derive.ts';
 import type { GameEvent } from '../events.ts';
 import type { Game } from '../game.ts';
 import type { Foe } from '../state.ts';
@@ -40,7 +41,9 @@ export function meet(g: Game, field: number, boss: boolean): void {
       : monster.hp * (inside ? DUNGEON_HP : 1);
   const max = foeHp(field) * bulk;
   const { act } = g.state;
-  act.foe = { field, boss, elite, max, hp: max, swing: 0, blows: 0, windup: 0, stun: 0, burn: 0, burnPower: 0 };
+  act.foe = { field, boss, elite, max, hp: max, swing: 0, blows: 0, windup: 0, reach: 0, stun: 0, burn: 0, burnPower: 0 };
+  // Whoever casts does it from afar, and is left alone until somebody has come all that way.
+  if (isMage(g.state)) act.foe.reach = APPROACH;
   act.foe.swing = pace(act.foe) * 0.7;
   act.phase = 'fight';
   act.met++;
@@ -89,9 +92,42 @@ function smoulder(foe: Foe, power: number): void {
   foe.burn = Math.max(foe.burn, 3);
 }
 
+/** Takes a cast out of the rune in the staff, or puts in a new rune. */
+function load(g: Game): void {
+  const { state } = g;
+  const { charge } = state;
+  const spell = g.derived.spell ?? SPARK;
+  if (spell === SPARK) return;
+  if (charge.tier !== spell || charge.left <= 0) {
+    take(g, materialId('rune', spell), 1);
+    Object.assign(charge, { tier: spell, left: CASTS });
+  }
+  charge.left--;
+}
+/** What a spell does besides hurting. */
+function afterglow(g: Game, foe: Foe, spell: number, amount: number): void {
+  const does = SPELLS[spell]?.does;
+  if (does === 'slow') foe.swing += 0.14;
+  else if (does === 'burn') smoulder(foe, amount * 0.08);
+  else if (does === 'hold' && foe.stun <= 0 && chance(g.state, 0.12)) foe.stun = foe.boss ? 0.4 : 0.9;
+  else if (does === 'push' && !foe.boss && foe.reach <= 0 && chance(g.state, 0.2)) foe.reach = APPROACH * 0.4;
+}
+
 function blow(g: Game, foe: Foe): void {
   const { state, derived: d } = g;
-  g.emit({ type: 'swing' });
+  const { spell } = d;
+  if (spell === null) g.emit({ type: 'swing' });
+  else {
+    load(g);
+    g.emit({ type: 'cast', spell });
+    // The last rune of its kind: from the next cast on it is something else.
+    if (!loaded(state, spell) && spell !== SPARK) {
+      g.changed();
+      // Once in a while is enough: single runes turn up all the time.
+      if (state.time - (state.marks.empty ?? -1e9) > 300) g.emit({ type: 'spent', spell, next: g.derived.spell ?? SPARK });
+      state.marks.empty = state.time;
+    }
+  }
   const times = d.perks.has('echo') && chance(state, 0.2) ? 2 : 1;
   const flame = woven(g, 'flame') + (d.perks.has('ember') ? 0.18 : 0);
   const [thirst, storm] = [woven(g, 'thirst'), woven(g, 'storm')];
@@ -106,6 +142,7 @@ function blow(g: Game, foe: Foe): void {
     if (state.gear.weapon?.kind === 'hammer' && chance(state, 0.1)) foe.stun = Math.max(foe.stun, foe.boss ? 0.5 : 1);
     if (flame) smoulder(foe, (amount * flame) / 3);
     if (strike(g, foe, amount, 'blow', lucky)) return;
+    if (spell !== null) afterglow(g, foe, spell, amount);
     if (storm && chance(state, storm) && strike(g, foe, d.attack * 1.8, 'storm')) return;
     if (d.perks.has('storm') && state.act.blows % 7 === 0 && strike(g, foe, d.attack * 2.5, 'storm')) return;
   }
@@ -131,7 +168,9 @@ export function useAbility(g: Game, id: AbilityId, byHand: boolean): boolean {
     act.shield = 1.1;
     return true;
   }
-  const strength = (ability.spell ? d.spellPower : 1) * d.abilityPower * (byHand ? BY_HAND : 1);
+  // With a staff in hand a blow already carries all the magic there is.
+  const magic = ability.heals ? d.spellPower / d.unmetalled : d.spell === null ? d.spellPower : 1 + 0.01 * d.levels.magic;
+  const strength = (ability.spell ? magic : 1) * d.abilityPower * (byHand ? BY_HAND : 1);
   if (ability.spell) learn(g, 'magic', workXp(tierOfField(foe.field)) * 0.5 * foeInterest(g, 'magic', foe.field));
   if (ability.heals) {
     heal(g, d.maxHp * ability.heals * strength, 'spell');
@@ -241,12 +280,17 @@ function foeActs(g: Game, foe: Foe, dt: number): void {
     foe.stun -= dt;
     return;
   }
+  if (foe.reach > 0) {
+    foe.reach -= dt;
+    return;
+  }
   if (foe.windup > 0) {
     foe.windup -= dt;
     if (foe.windup <= 0) {
       foe.windup = 0;
       foe.swing = BOSS.pace;
       hurt(g, foe, true);
+      stepBack(g, foe);
     }
     return;
   }
@@ -260,6 +304,12 @@ function foeActs(g: Game, foe: Foe, dt: number): void {
   }
   foe.swing = pace(foe);
   hurt(g, foe, false);
+  stepBack(g, foe);
+}
+
+/** Those who cast do not stay where they have been hit. */
+function stepBack(g: Game, foe: Foe): void {
+  if (g.state.act.foe === foe && isMage(g.state)) foe.reach = Math.max(foe.reach, RETREAT);
 }
 
 /** One slice of a fight. The foe may be gone at any point, so every step looks again. */
@@ -268,6 +318,8 @@ export function fight(g: Game, dt: number): void {
   const { act } = state;
   const foe = act.foe;
   if (!foe) return;
+  // Fights saved by an older version know nothing of distance.
+  foe.reach ??= 0;
   if (foe.burn > 0) {
     const before = Math.ceil(foe.burn);
     foe.burn -= dt;
@@ -299,7 +351,7 @@ export function fight(g: Game, dt: number): void {
 function trainFighting(g: Game, field: number, xp: number): void {
   const { state } = g;
   const [strong, safe] = state.stance === 'bold' ? [1, 0] : state.stance === 'wary' ? [0, 1] : [0.5, 0.5];
-  const arm = state.gear.weapon?.kind === 'staff' ? 'magic' : 'attack';
+  const arm = isMage(state) ? 'magic' : 'attack';
   for (const [skill, share] of [
     [arm, strong],
     ['defence', safe],

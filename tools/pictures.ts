@@ -5,6 +5,17 @@ import { traveller } from '../e2e/states.ts';
 import type { Game } from '../src/game/game.ts';
 
 declare const game: Game;
+/** Somebody who has put the sword away. */
+const caster = traveller(3, 58);
+for (const [slot, kind] of [
+  ['weapon', 'staff'],
+  ['body', 'robe'],
+  ['head', 'hat'],
+] as const)
+  caster.gear[slot] = { id: 9000 + slot.length, kind, tier: 5, rarity: 2, stats: {} };
+delete caster.gear.shield;
+caster.bank['rune-6'] = 240;
+for (const id of ['spin', 'ember', 'starfall', 'bomb', 'bow'] as const) caster.auto[id] = false;
 const PICTURES = [
   { name: 'road', save: traveller(2, 40), tab: 'Map', task: { kind: 'field', field: 4 }, step: 0, wait: 2600, size: [1180, 820] },
   {
@@ -24,6 +35,16 @@ const PICTURES = [
     task: { kind: 'job', job: 'fish', tier: 4 },
     step: 0,
     wait: 4600,
+    size: [1180, 820],
+  },
+  {
+    name: 'magic',
+    save: caster,
+    tab: 'Skills',
+    skill: 'Magic',
+    task: { kind: 'field', field: 11 },
+    step: 0,
+    wait: 4700,
     size: [1180, 820],
   },
   { name: 'elite', save: traveller(2, 40), tab: 'Journal', task: { kind: 'field', field: 5 }, step: -1, wait: 4200, size: [1180, 820] },
@@ -55,6 +76,7 @@ const take = async (some: readonly (typeof PICTURES)[number][]): Promise<void> =
       p.step,
     );
     await page.click(p.tab ? `.tabs [aria-label="${p.tab}"]` : '.mini-button');
+    if ('skill' in p) await page.click(`.skill[aria-label="${p.skill}"]`);
     await page.mouse.move(2, 2);
     await sleep(p.wait);
     await page.screenshot({ path: `docs/${p.name}.png` });

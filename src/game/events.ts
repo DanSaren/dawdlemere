@@ -8,6 +8,10 @@ import type { SkillId } from './content/skills.ts';
 /** Everything the game tells the outside world. Pictures, sounds and the message log all live off these. */
 export type GameEvent =
   | { type: 'swing' }
+  /** A spell leaves the staff; -1 is a spark. */
+  | { type: 'cast'; spell: number }
+  /** The runes for a spell are gone, and the next best has to do. */
+  | { type: 'spent'; spell: number; next: number }
   | { type: 'hit'; amount: number; lucky: boolean; by: 'blow' | 'click' | 'burn' | 'thorns' | 'storm' | AbilityId }
   | { type: 'hurt'; amount: number; heavy: boolean }
   | { type: 'heal'; amount: number; by: 'meal' | 'heart' | 'fairy' | 'spell' }

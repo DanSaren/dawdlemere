@@ -52,6 +52,8 @@ export interface KindInfo {
   /** What this kind always does, whatever else is on it. */
   readonly innate?: Partial<Stats>;
   readonly trait?: string;
+  /** Made of metal: the share of all magic damage it swallows. */
+  readonly metal?: number;
   /** The skill whose level decides whether it can be worn. */
   readonly needs?: SkillId;
   readonly recipe: Recipe;
@@ -99,26 +101,44 @@ export const KIND: Readonly<Record<Kind, KindInfo>> = {
   staff: {
     slot: 'weapon',
     name: 'Staff',
-    power: 1,
-    swing: 1.5,
+    power: 1.12,
+    swing: 1.7,
     needs: 'magic',
     innate: { arcane: 0.3 },
-    trait: 'Strikes with Magic, not Attack',
+    trait: 'Casts spells from afar',
     recipe: { log: 6, rune: 5 },
   },
-  shield: { slot: 'shield', name: 'Shield', guard: 0.26, needs: 'defence', recipe: { bar: 4, log: 4 } },
-  helm: { slot: 'head', name: 'Helm', guard: 0.21, needs: 'defence', innate: { swift: -0.01 }, trait: 'Heavy', recipe: { bar: 5 } },
+  shield: { slot: 'shield', name: 'Shield', guard: 0.26, needs: 'defence', metal: 0.15, recipe: { bar: 4, log: 4 } },
+  helm: {
+    slot: 'head',
+    name: 'Helm',
+    guard: 0.21,
+    needs: 'defence',
+    innate: { swift: -0.01 },
+    trait: 'Heavy',
+    metal: 0.15,
+    recipe: { bar: 5 },
+  },
   hood: { slot: 'head', name: 'Hood', guard: 0.17, needs: 'defence', innate: { keen: 0.01 }, trait: 'Light', recipe: { hide: 5 } },
   hat: {
     slot: 'head',
     name: 'Wizard’s Hat',
-    guard: 0.12,
+    guard: 0.11,
     needs: 'magic',
     innate: { arcane: 0.1 },
     trait: 'Cloth',
     recipe: { hide: 2, rune: 4 },
   },
-  plate: { slot: 'body', name: 'Plate', guard: 0.38, needs: 'defence', innate: { swift: -0.03 }, trait: 'Heavy', recipe: { bar: 9 } },
+  plate: {
+    slot: 'body',
+    name: 'Plate',
+    guard: 0.38,
+    needs: 'defence',
+    innate: { swift: -0.03 },
+    trait: 'Heavy',
+    metal: 0.3,
+    recipe: { bar: 9 },
+  },
   tunic: {
     slot: 'body',
     name: 'Tunic',
@@ -128,7 +148,7 @@ export const KIND: Readonly<Record<Kind, KindInfo>> = {
     trait: 'Light',
     recipe: { hide: 7, bar: 1 },
   },
-  robe: { slot: 'body', name: 'Robe', guard: 0.22, needs: 'magic', innate: { arcane: 0.2 }, trait: 'Cloth', recipe: { hide: 4, rune: 6 } },
+  robe: { slot: 'body', name: 'Robe', guard: 0.19, needs: 'magic', innate: { arcane: 0.2 }, trait: 'Cloth', recipe: { hide: 4, rune: 6 } },
   gloves: { slot: 'hands', name: 'Gloves', guard: 0.09, needs: 'defence', recipe: { hide: 4 } },
   boots: { slot: 'feet', name: 'Boots', guard: 0.09, needs: 'defence', recipe: { hide: 3, bar: 1 } },
   cloak: { slot: 'cloak', name: 'Cloak', guard: 0.08, needs: 'defence', recipe: { hide: 5 } },
@@ -156,7 +176,7 @@ export const STATS: Readonly<Record<StatId, StatInfo>> = {
   ward: { name: 'Ward', text: 'guard', prefix: 'Sturdy', suffix: 'of the Tortoise', roll: 0.05 },
   keen: { name: 'Keenness', text: 'chance of a lucky blow', prefix: 'Keen', suffix: 'of the Heron', roll: 0.02 },
   swift: { name: 'Swiftness', text: 'faster blows and steps', prefix: 'Nimble', suffix: 'of the Hare', roll: 0.02 },
-  arcane: { name: 'Arcana', text: 'spell power', prefix: 'Humming', suffix: 'of the Moth', roll: 0.07 },
+  arcane: { name: 'Arcana', text: 'magic damage', prefix: 'Humming', suffix: 'of the Moth', roll: 0.07 },
   luck: { name: 'Luck', text: 'more and better finds', prefix: 'Lucky', suffix: 'of the Wren', roll: 0.05 },
   greed: { name: 'Greed', text: 'gold from foes', prefix: 'Gilded', suffix: 'of the Magpie', roll: 0.08 },
   wisdom: { name: 'Wisdom', text: 'experience', prefix: 'Learned', suffix: 'of the Owl', roll: 0.025 },

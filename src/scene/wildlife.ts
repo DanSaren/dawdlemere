@@ -36,10 +36,10 @@ interface Puff {
 const random = (low: number, high: number): number => low + Math.random() * (high - low);
 
 const FLIERS: Readonly<Record<string, readonly [Flier['kind'], number, readonly string[]]>> = {
-  meadow: ['butterfly', 3, ['#fdf2a6', '#f0a0a8', '#b3e5f0']],
-  forest: ['firefly', 6, ['#e6f58a', '#fdf2a6']],
+  meadow: ['butterfly', 2, ['#fdf2a6', '#f0a0a8', '#b3e5f0']],
+  forest: ['firefly', 4, ['#e6f58a', '#fdf2a6']],
   hills: ['butterfly', 1, ['#f8d36f']],
-  marsh: ['dragonfly', 3, ['#62aee0', '#a8e2c0']],
+  marsh: ['dragonfly', 2, ['#62aee0', '#a8e2c0']],
   oak: ['firefly', 3, ['#c2dc6e']],
 };
 const LEAVES: Readonly<Record<string, readonly [number, readonly string[]]>> = {

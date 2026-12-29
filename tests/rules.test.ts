@@ -5,12 +5,13 @@ import { short, span } from '../src/core/format.ts';
 import { random, weighted } from '../src/core/rng.ts';
 import { ABILITIES } from '../src/game/content/abilities.ts';
 import { ENCHANT_IDS, ENCHANTS } from '../src/game/content/enchants.ts';
-import { KIND, KINDS, PERKS, SLOTS, UNIQUES } from '../src/game/content/items.ts';
+import { type Item, KIND, KINDS, PERKS, SLOTS, UNIQUES } from '../src/game/content/items.ts';
 import { JOBS, MATERIAL_KINDS, MATERIAL_NAMES, materialId } from '../src/game/content/materials.ts';
 import { POTIONS } from '../src/game/content/potions.ts';
 import { QUESTS } from '../src/game/content/quests.ts';
 import { DEED_IDS, RUMOURS, SECRETS, SONG_IDS, SONGS, SPOTS } from '../src/game/content/secrets.ts';
 import { LEVEL_XP, levelAt, SKILL_IDS } from '../src/game/content/skills.ts';
+import { APPROACH, CASTS, SPARK } from '../src/game/content/spells.ts';
 import { lessonOf, levelOf, TIERS, tierOfField } from '../src/game/content/tiers.ts';
 import { TRINKET_IDS } from '../src/game/content/trinkets.ts';
 import { BUILDINGS, buildingNeeds, levelCap } from '../src/game/content/village.ts';
@@ -24,7 +25,7 @@ import { gesture } from '../src/game/systems/deeds.ts';
 import { harvest, plant } from '../src/game/systems/farm.ts';
 import { catchWisp, dig, openSpot } from '../src/game/systems/finds.ts';
 import { interest } from '../src/game/systems/growth.ts';
-import { makeItem, makeUnique, sellTrinkets, stow } from '../src/game/systems/loot.ts';
+import { bestInBag, isSpare, makeItem, makeUnique, sellTrinkets, stow } from '../src/game/systems/loot.ts';
 import { enchant, play, toggleDrink } from '../src/game/systems/magic.ts';
 import { build, buyWish, claimQuest, festivalPrice, holdFestival, nextLevel } from '../src/game/systems/trade.ts';
 import { buyTool, workTime } from '../src/game/systems/work.ts';
@@ -107,7 +108,9 @@ test('a save from 2.0.0 opens with everything in it, and goes on', () => {
   const text = readFileSync(new URL('save-2.0.0.txt', import.meta.url), 'utf8');
   const state = importSave(text);
   const before = JSON.parse(Buffer.from(text.trim().split(':')[1] as string, 'base64').toString('utf8'));
-  assert.deepEqual(JSON.parse(JSON.stringify(state)), before, 'nothing is lost or changed');
+  const { spell, charge, ...known } = JSON.parse(JSON.stringify(state));
+  assert.deepEqual(known, before, 'nothing is lost or changed');
+  assert.deepEqual([spell, charge], [null, { tier: 0, left: 0 }], 'and what is new starts out empty');
   const g = new Game(state);
   assert.ok(g.derived.totalLevel > 400);
   run(g, 120);
@@ -593,4 +596,88 @@ test('whatever is worn can be seen', () => {
         kind,
       );
   for (const slot of ['hands', 'feet', 'cloak', 'shield', 'amulet']) assert.ok(layers.some((l) => l.slot === slot));
+});
+
+// ---- Magic
+
+/** Somebody with a staff of a tier, and the level for it. */
+const mage = (tier: number, runes: Record<string, number> = {}): Game => {
+  const g = champion();
+  g.state.bosses.fill(1);
+  g.state.gear = { weapon: makeItem(g, 'staff', tier, 0) };
+  for (let t = 0; t < TIERS; t++) delete g.state.bank[materialId('rune', t)];
+  Object.assign(g.state.bank, runes);
+  for (const id in g.state.auto) g.state.auto[id as 'spin'] = false;
+  g.changed();
+  return g;
+};
+
+test('a staff casts the best spell there are runes for, and never one above it', () => {
+  const g = mage(3, { 'rune-2': 1, 'rune-9': 50 });
+  assert.equal(g.derived.spell, 1, 'the ninth rune is of no use to this staff');
+  g.state.bank['rune-4'] = 5;
+  g.changed();
+  assert.equal(g.derived.spell, 3);
+  g.state.spell = 1;
+  g.changed();
+  assert.equal(g.derived.spell, 1, 'unless another was chosen');
+  assert.equal(mage(3).derived.spell, SPARK, 'and a spark costs nothing');
+  assert.equal(champion().derived.spell === null, champion().state.gear.weapon?.kind !== 'staff');
+});
+
+test('a rune is good for ten casts, and the next best spell follows the last', () => {
+  const g = mage(1, { 'rune-2': 1, 'rune-1': 1 });
+  const cast: number[] = [];
+  g.on((e) => e.type === 'cast' && cast.push(e.spell));
+  g.setTask({ kind: 'field', field: 14 });
+  while (cast.length < CASTS * 2 + 3) {
+    g.state.hp = g.derived.maxHp;
+    g.tick();
+    // What foes leave behind would only confuse the count.
+    if ((g.state.bank['rune-10'] ?? 0) > 0) delete g.state.bank['rune-10'];
+  }
+  assert.deepEqual(cast.slice(0, 23), [...Array(CASTS).fill(1), ...Array(CASTS).fill(0), SPARK, SPARK, SPARK]);
+  assert.ok(!g.state.bank['rune-1'] && !g.state.bank['rune-2']);
+});
+
+test('magic keeps its distance, and metal gets in its way', () => {
+  const g = mage(0, { 'rune-1': 500 });
+  g.setTask({ kind: 'field', field: 14 });
+  let met = -1;
+  let first = -1;
+  g.on((e) => {
+    if (e.type === 'met') [met, first] = [g.state.time, -1];
+    if ((e.type === 'hurt' || e.type === 'blocked') && first < 0) first = g.state.time - met;
+  });
+  while (first < 0) g.tick();
+  assert.ok(first > APPROACH, 'nobody is hit before somebody has come close');
+  assert.ok((g.state.act.foe?.reach ?? 1) > 0, 'and the hero steps back at once');
+
+  const plain = g.derived;
+  g.state.gear.body = makeItem(g, 'plate', 0, 0);
+  g.changed();
+  assert.ok(Math.abs(g.derived.attack / plain.attack - (1 - (KIND.plate.metal as number))) < 0.01);
+  g.state.gear.body = makeItem(g, 'robe', 0, 0);
+  g.changed();
+  assert.ok(g.derived.attack > plain.attack && g.derived.unmetalled === 1);
+  // The same metal means nothing to a blade.
+  g.state.gear = { weapon: makeItem(g, 'sword', 0, 0) };
+  g.changed();
+  const bare = g.derived.attack;
+  g.state.gear.body = makeItem(g, 'plate', 0, 0);
+  g.changed();
+  assert.equal(g.derived.attack, bare);
+});
+
+test('the best for a mage is cloth, and the other way to fight is never thrown away', () => {
+  const g = mage(2);
+  const [plate, robe, shield, sword] = (['plate', 'robe', 'shield', 'sword'] as const).map((k) => makeItem(g, k, 2, 0)) as [
+    Item,
+    Item,
+    Item,
+    Item,
+  ];
+  g.state.bag = [plate, robe, shield, sword];
+  assert.deepEqual(bestInBag(g), [robe]);
+  assert.ok(!isSpare(g, sword), 'one may want to change one’s mind');
 });
