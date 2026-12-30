@@ -751,24 +751,64 @@ button.mark.work.on {
   flex: 1;
   flex-direction: column;
 }
+.path {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(42px, 1fr));
+  gap: 4px;
+}
+.path .tile {
+  width: 100%;
+  height: 58px;
+  padding-bottom: 14px;
+}
+.path .step {
+  position: absolute;
+  right: 0;
+  bottom: -2px;
+  left: 0;
+  color: var(--gold);
+  font-size: 18px;
+  line-height: 1;
+  text-align: center;
+}
+.path .locked .step {
+  color: var(--faint);
+}
+.path .next {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+}
+.path .next .icon {
+  filter: grayscale(0.7) brightness(0.8);
+}
+.path .next .step {
+  color: var(--text);
+}
 .talent {
   display: flex;
   gap: 10px;
   align-items: center;
+  min-height: 42px;
 }
-.talent.closed {
-  opacity: 0.6;
-}
-.talent .chip {
+.talent .far {
   flex: none;
-  width: 36px;
-  background: var(--gold);
-  outline: 2px solid var(--ink);
-  color: var(--ink);
-  text-align: center;
 }
-.talent.closed .chip {
-  background: var(--faint);
+.skill.master .level {
+  color: var(--gold);
+}
+.bags {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+.bags .slot {
+  width: 100%;
+}
+.bags .locked .icon {
+  filter: grayscale(1) brightness(0.55);
+}
+.bags .locked .count {
+  color: var(--quiet);
 }
 .beds {
   display: grid;

@@ -1,6 +1,6 @@
 import { button, el, type Live } from '../../core/dom.ts';
 import { percent, short, span } from '../../core/format.ts';
-import { ABILITY_IDS, ARMS, ART_LEVEL, ARTS, abilityOf, isTreasure } from '../../game/content/abilities.ts';
+import { ABILITY_IDS, ART_LEVEL, isTreasure } from '../../game/content/abilities.ts';
 import { ENCHANT_IDS, ENCHANTS } from '../../game/content/enchants.ts';
 import { KIND, KINDS, type Kind, RARITIES } from '../../game/content/items.ts';
 import {
@@ -15,7 +15,7 @@ import {
   TOOLS,
 } from '../../game/content/materials.ts';
 import { POTIONS, type Potion, potionPower } from '../../game/content/potions.ts';
-import { LEVEL_XP, MAX_LEVEL, SKILL_IDS, SKILLS, type SkillId, TALENT_IDS, TALENTS } from '../../game/content/skills.ts';
+import { LEVEL_XP, MAX_LEVEL, SKILL_IDS, SKILLS, type SkillId } from '../../game/content/skills.ts';
 import { CASTS, EFFECTS, SPELLS } from '../../game/content/spells.ts';
 import { levelOf, regionOfTier, TIERS } from '../../game/content/tiers.ts';
 import { growTime, PATCHES, seedPrice } from '../../game/content/village.ts';
@@ -25,11 +25,12 @@ import { bountyGold, swapBounty, swapPrice } from '../../game/systems/combat.ts'
 import { clearPatch, harvest, plant, plantRefusal } from '../../game/systems/farm.ts';
 import { interest, stock } from '../../game/systems/growth.ts';
 import { forgeOdds } from '../../game/systems/loot.ts';
-import { toggleDrink } from '../../game/systems/magic.ts';
+import { potionTime, toggleDrink } from '../../game/systems/magic.ts';
 import { burnChance, buyTool, forgeXp, isBlunt, nextTool, recipe, workTime } from '../../game/systems/work.ts';
 import { spellSprite, sprite, toolSprite } from '../../scene/look.ts';
 import type { PanelBuilder, Ui } from '../context.ts';
 import { icon } from '../icon.ts';
+import { type Milestone, milestones } from '../milestones.ts';
 import { tip } from '../tooltip.ts';
 import { field, region } from '../words.ts';
 import { counter, dark, fact, heading, lessonWords, note, paper, pip, price, sameTask, send, tile } from './parts.ts';
@@ -122,7 +123,10 @@ function jobTiles(ui: Ui, live: Live, job: JobId): HTMLElement[] {
       facts.push(
         fact(
           'skill-brew',
-          inner.text(() => `+${percent(potionPower(tier, game.derived.levels.brew))} ${(POTIONS[tier] as Potion).text} for 5 minutes`),
+          inner.text(
+            () =>
+              `+${percent(potionPower(tier, game.derived.levels.brew, game.derived.talents.has('strong')))} ${(POTIONS[tier] as Potion).text} for ${Math.round(potionTime(game) / 60)} minutes`,
+          ),
         ),
       );
     facts.push(
@@ -200,7 +204,7 @@ function forge(ui: Ui, live: Live): HTMLElement[] {
     (inner) => {
       const task: Task = { kind: 'forge', item: kind, tier: metal };
       const info = KIND[kind];
-      const odds = forgeOdds(game.derived.levels.smith - levelOf(metal), game.derived.talents.has('masterwork'));
+      const odds = forgeOdds(game.derived.levels.smith - levelOf(metal), game.derived.talents);
       const total = odds.reduce((a, c) => a + c, 0);
       const start = button('gold', () => {
         send(ui, task);
@@ -504,7 +508,7 @@ function drinking(ui: Ui, live: Live): HTMLElement[] {
       ),
       () => [
         el('b', '', materialName(id)),
-        `+${percent(potionPower(tier, game.derived.levels.brew))} ${(POTIONS[tier] as Potion).text}`,
+        `+${percent(potionPower(tier, game.derived.levels.brew, game.derived.talents.has('strong')))} ${(POTIONS[tier] as Potion).text}`,
         el('small', '', state.drink.includes(tier) ? 'Press to stop drinking it' : 'Press to keep one open whenever there are any'),
       ],
     );
@@ -541,7 +545,7 @@ function hunting(ui: Ui, live: Live): HTMLElement[] {
             'div',
             'grow',
             el('b', 'title', `${b.need} ${f.monster.name}s`),
-            el('small', '', `${f.name}. Pays ${short(bountyGold(b.field, b.need))} gold and a few things.`),
+            el('small', '', `${f.name}. Pays ${short(bountyGold(game, b.field, b.need))} gold and a few things.`),
             inner.bar(
               'slim gold',
               () => (state.bounty ? state.bounty.have / state.bounty.need : 0),
@@ -567,7 +571,7 @@ function hunting(ui: Ui, live: Live): HTMLElement[] {
                 ),
                 () => state.gold >= swapPrice(game),
               ),
-              () => [`Costs ${short(swapPrice(game))} gold`],
+              () => [swapPrice(game) ? `Costs ${short(swapPrice(game))} gold` : 'Costs nothing, between friends'],
             ),
           ),
         );
@@ -674,44 +678,52 @@ function spells(ui: Ui, live: Live): HTMLElement[] {
   ];
 }
 
-/** What there is to learn on the way up: talents, and the arts of every weapon the skill is for. */
-function stepsOf(id: SkillId): { level: number; name: string; text: string }[] {
-  const arts = (id === 'attack' || id === 'magic' ? ARTS.slice(1) : []).map((art) => ({
-    level: ART_LEVEL[art],
-    ...(id === 'magic'
-      ? { name: abilityOf(art, 'staff').name, text: 'With a staff in hand' }
-      : art === 'breath'
-        ? { name: abilityOf(art, 'sword').name, text: 'With any weapon' }
-        : {
-            name: { quick: 'A quick art', strong: 'A strong art', finale: 'A finale' }[art as 'quick'],
-            text: ARMS.filter((arm) => arm !== 'staff')
-              .map((arm) => `${abilityOf(art, arm).name} (${KIND[arm].name.toLowerCase()})`)
-              .join(', '),
-          }),
-  }));
-  return [...arts, ...TALENT_IDS.filter((t) => TALENTS[t].skill === id).map((t) => TALENTS[t])].sort((a, b) => a.level - b.level);
-}
-/** Everything a skill has taught and will teach besides new work. */
-function lessons(ui: Ui, live: Live, id: SkillId): HTMLElement | null {
+/** Which milestone of a skill was last pressed. Until then it is the next one. */
+const asked = new Map<SkillId, number>();
+/** Everything a skill teaches besides new work, as a row of signs, and the one being looked at in words. */
+function path(ui: Ui, live: Live, id: SkillId): HTMLElement[] {
   const { game } = ui;
-  const own = stepsOf(id);
-  if (!own.length) return null;
-  return live.part(
-    () => own.filter((t) => game.derived.levels[id] >= t.level).length,
-    () => [
-      heading('Along the way'),
-      ...own.map(({ level, name, text }) => {
-        const known = game.derived.levels[id] >= level;
-        return el(
-          'div',
-          `talent${known ? '' : ' closed'}`,
-          el('span', 'chip', String(level)),
-          el('span', '', el('b', '', name), el('small', '', text)),
-        );
-      }),
-    ],
-    'stack',
+  const steps = milestones(id);
+  const level = (): number => game.derived.levels[id];
+  const next = (): number => steps.findIndex((m) => m.level > level());
+  const at = (): number => asked.get(id) ?? (next() < 0 ? steps.length - 1 : next());
+  const row = el('div', 'path');
+  steps.forEach((m, i) => {
+    const b = tile(
+      m.icon,
+      `${m.name}, level ${m.level}`,
+      () => {
+        asked.set(id, i);
+        ui.click();
+        live.update();
+      },
+      el('span', 'step', String(m.level)),
+    );
+    live.toggle(b, 'locked', () => m.level > level());
+    live.toggle(b, 'next', () => i === next());
+    live.toggle(b, 'looked', () => i === at());
+    row.append(tip(b, () => [el('b', '', m.name), m.text]));
+  });
+  const words = live.part(
+    () => `${at()}/${level()}`,
+    () => {
+      const m = steps[at()] as Milestone;
+      const far = m.level - level();
+      return [
+        el('div', 'grow', el('b', '', m.name), el('small', '', m.text)),
+        far > 0 ? el('small', 'far', far === 1 ? 'Next level' : `In ${far} levels`) : el('small', 'far good', 'Learned'),
+      ];
+    },
+    'talent',
   );
+  return [
+    heading(
+      'Along the way',
+      live.text(() => `${steps.filter((m) => m.level <= level()).length} of ${steps.length} learned`, 'faint'),
+    ),
+    row,
+    words,
+  ];
 }
 
 /** The next thing the next levels will open. */
@@ -721,7 +733,6 @@ function ahead(ui: Ui, live: Live, id: SkillId): HTMLElement {
   return live.part(level, () => {
     const job = id === 'farm' ? 'tend' : JOB_OF[id];
     const tier = job ? Array.from({ length: TIERS }, (_, t) => t).find((t) => levelOf(t) > level()) : undefined;
-    const talent = stepsOf(id).find((t) => t.level > level());
     const next: HTMLElement[] = [];
     if (job && tier !== undefined) {
       const made = materialId(JOBS[job].makes, tier);
@@ -742,8 +753,7 @@ function ahead(ui: Ui, live: Live, id: SkillId): HTMLElement {
         ),
       );
     }
-    if (talent) next.push(fact('star', `Level ${talent.level}: ${talent.name}`));
-    return next.length ? next : el('small', '', 'There is nothing left to open, only to get better at');
+    return next;
   });
 }
 
@@ -766,7 +776,16 @@ export const skillsPanel: PanelBuilder = (ui, live) => {
       live.bar('thin', () => levelShare(state.xp[id], level())),
     );
     b.setAttribute('aria-label', SKILLS[id].name);
-    tip(b, () => [el('b', '', `${SKILLS[id].name} ${level()}`), el('small', '', SKILLS[id].gives), el('small', '', SKILLS[id].how)]);
+    tip(b, () => {
+      const next = milestones(id).find((m) => m.level > level());
+      return [
+        el('b', '', `${SKILLS[id].name} ${level()}`),
+        el('small', '', SKILLS[id].gives),
+        el('small', '', SKILLS[id].how),
+        next ? el('span', 'good', `Level ${next.level}: ${next.name}`) : el('span', 'r4', 'Mastered'),
+      ];
+    });
+    live.toggle(b, 'master', () => level() >= MAX_LEVEL);
     live.toggle(b, 'on', () => skill === id);
     table.append(b);
   }
@@ -813,7 +832,7 @@ export const skillsPanel: PanelBuilder = (ui, live) => {
         if (id === 'brew') body.push(...drinking(ui, inner));
         if (id === 'magic') body.push(...spells(ui, inner));
       }
-      return [head, ...body, lessons(ui, inner, id)].filter((x) => x !== null);
+      return [head, ...path(ui, inner, id), ...body].filter((x) => x !== null);
     },
     'stack',
   );

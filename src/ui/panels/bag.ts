@@ -1,12 +1,12 @@
 import { button, el, type Live } from '../../core/dom.ts';
 import { percent, short } from '../../core/format.ts';
+import { BAG_IDS, BAG_ROOM, BAGS, type Bag, bagSpace } from '../../game/content/bags.ts';
 import { ENCHANTS, ROMAN } from '../../game/content/enchants.ts';
 import { type Item, KIND, RARITIES, SLOT_NAMES, SLOTS, type Slot } from '../../game/content/items.ts';
 import { KIND_NAMES, MATERIAL_KINDS, type MaterialKind, materialId, materialName } from '../../game/content/materials.ts';
 import { TIERS } from '../../game/content/tiers.ts';
 import { TRINKETS, type Trinket } from '../../game/content/trinkets.ts';
 import { canWear, HEART } from '../../game/derive.ts';
-import { BAG_SIZE } from '../../game/state.ts';
 import { canPay, stock } from '../../game/systems/growth.ts';
 import { bestInBag, isSpare, isUpgrade, salvageOf, sellTrinkets, trinketWorth } from '../../game/systems/loot.ts';
 import { enchant, enchantOrder, enchantsFor } from '../../game/systems/magic.ts';
@@ -143,7 +143,7 @@ function detail(ui: Ui, live: Live, refresh: () => void): HTMLElement {
           ? 'Press a piece to look at it. A double click puts it on.'
           : 'The bag is empty. Foes, chests and the forge will see to that.',
       );
-    const back = salvageOf(item)
+    const back = salvageOf(game, item)
       .map((x) => `${x.count} ${materialName(x.id, x.count).toLowerCase()}`)
       .join(', ');
     const act = (label: string, run: () => void, about: string, name = ''): HTMLElement =>
@@ -200,6 +200,40 @@ function detail(ui: Ui, live: Live, refresh: () => void): HTMLElement {
   });
 }
 
+/** The bags one has, and the outlines of those still out there, with how far along each is. */
+function bagRow(ui: Ui, live: Live): HTMLElement {
+  const { state } = ui.game;
+  const row = el('div', 'bags');
+  for (const id of BAG_IDS) {
+    const bag: Bag = BAGS[id];
+    const owned = (): boolean => state.bags.includes(id);
+    const count = (): string => {
+      const [have, need] = bag.progress(state);
+      return `${Math.min(have, need)}/${need}`;
+    };
+    const b = button(
+      'slot tile',
+      () => {
+        ui.click();
+        if (owned()) ui.say(bag.text);
+        else ui.open(...bag.at);
+      },
+      icon(sprite(`bag-${id}`)),
+      live.text(() => (owned() ? `+${BAG_ROOM}` : count()), 'count'),
+    );
+    b.setAttribute('aria-label', bag.name);
+    live.toggle(b, 'locked', () => !owned());
+    row.append(
+      tip(b, () => [
+        el('b', '', bag.name),
+        owned() ? el('small', 'quote', bag.text) : `${bag.how}: ${count()}`,
+        el('span', owned() ? 'good' : 'faint', `Room for ${BAG_ROOM} more pieces`),
+      ]),
+    );
+  }
+  return row;
+}
+
 function gearPage(ui: Ui, live: Live): HTMLElement[] {
   const { game } = ui;
   const { state } = game;
@@ -211,7 +245,8 @@ function gearPage(ui: Ui, live: Live): HTMLElement[] {
     () =>
       state.bag.map((i) => `${i.id}${i.locked ? 'l' : ''}${i.enchant?.id ?? ''}${canWear(game.derived.levels, i) ? '' : 'x'}`).join() +
       SLOTS.map((s) => state.gear[s]?.id ?? 0).join() +
-      (picked?.id ?? ''),
+      (picked?.id ?? '') +
+      state.bags.length,
     () => {
       const cells: HTMLElement[] = state.bag.map((item) => {
         const b = tip(slot(item), () => itemCard(game, item));
@@ -230,7 +265,7 @@ function gearPage(ui: Ui, live: Live): HTMLElement[] {
         });
         return b;
       });
-      while (cells.length < BAG_SIZE) cells.push(el('div', 'slot empty'));
+      while (cells.length < bagSpace(state)) cells.push(el('div', 'slot empty'));
       return cells;
     },
     'bag',
@@ -276,8 +311,9 @@ function gearPage(ui: Ui, live: Live): HTMLElement[] {
     detail(ui, live, refresh),
     heading(
       'Bag',
-      live.text(() => `${state.bag.length} / ${BAG_SIZE}`, 'faint'),
+      live.text(() => `${state.bag.length} / ${bagSpace(state)}`, 'faint'),
     ),
+    bagRow(ui, live),
     bag,
     el('div', 'buttons even', best, melt),
     tip(auto, () => ['What happens to new gear that is no better than what you wear']),

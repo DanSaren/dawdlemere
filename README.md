@@ -27,7 +27,8 @@ Your hero sets out to get them back. You can watch, help, or get on with your wo
 - **It is better when you look.** Guardians draw breath before a heavy blow: raise your shield in time and they
   stagger. Crops picked by hand are worth more. Wisps drift past and pay whoever catches them.
 - **There is always a bigger tree.** Twelve skills to level 99 and ten tiers of everything. Work that has become easy
-  teaches less and less, so the next wood, the next metal and the next road are always worth the walk.
+  teaches less and less, so the next wood, the next metal and the next road are always worth the walk. Along the way
+  every skill teaches tricks of its own, from nests in the trees to a scarecrow with ambitions.
 - **Gear matters.** Eighteen kinds of weapon, armour and jewel in ten metals. Good armour asks for Defence, staves and
   robes for Magic, and all of it for somebody who mined the ore. Enchant it, or take it apart for the next piece.
 - **Two ways to fight.** Up close, in metal, or from afar with a staff: ten spells, one for each kind of rune, that hit

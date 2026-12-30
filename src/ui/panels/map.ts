@@ -365,7 +365,7 @@ function bounty(ui: Ui, live: Live): HTMLElement {
           'div',
           'grow',
           el('b', '', `Wanted: ${b.need} ${f.monster.name}s`),
-          el('small', '', `${f.name}. Pays ${short(bountyGold(b.field, b.need))} gold and a few things.`),
+          el('small', '', `${f.name}. Pays ${short(bountyGold(ui.game, b.field, b.need))} gold and a few things.`),
           inner.bar(
             'slim gold',
             () => (state.bounty ? state.bounty.have / state.bounty.need : 0),

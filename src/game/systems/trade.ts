@@ -29,11 +29,12 @@ export function nextLevel(g: Game, id: string): BuildOrder | null {
   const level = g.state.buildings[id] ?? 0;
   if (level >= levelCap(g.derived.bells)) return null;
   const less = g.state.wishes.includes('friends') ? 0.9 : 1;
+  const wood = g.derived.talents.has('planks') ? 0.8 : 1;
   return {
     level: level + 1,
     part: (level + 1) % 10 === 0 ? (b.parts[(level + 1) / 10 - 1] ?? null) : null,
     gold: Math.round(b.price * GROWTH ** level * less),
-    goods: buildingNeeds(index, level).map((x) => ({ id: x.id, count: Math.ceil(x.count * less) })),
+    goods: buildingNeeds(index, level).map((x) => ({ id: x.id, count: Math.ceil(x.count * less * (x.id.startsWith('log') ? wood : 1)) })),
   };
 }
 export const canBuild = (g: Game, id: string): boolean => {
@@ -56,7 +57,11 @@ export const isKnown = (g: Game, id: string): boolean => {
 
 // ---- The Lantern Festival
 
-export const festivalPrice = (g: Game): Price => festivalNeeds(g.state.counts.festivals);
+export function festivalPrice(g: Game): Price {
+  const { gold, goods } = festivalNeeds(g.state.counts.festivals);
+  const less = g.derived.talents.has('bigtable') ? 0.5 : 1;
+  return { gold, goods: goods.map((x) => (x.id.startsWith('meal') ? { ...x, count: Math.ceil(x.count * less) } : x)) };
+}
 export function holdFestival(g: Game): boolean {
   const { state } = g;
   if (!pay(g, festivalPrice(g))) return false;

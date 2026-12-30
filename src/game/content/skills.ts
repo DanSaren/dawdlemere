@@ -55,51 +55,6 @@ export const SKILLS: Readonly<Record<SkillId, Skill>> = {
   },
 };
 
-/** What a skill teaches along the way, besides new things to work on. */
-export const TALENT_IDS = [
-  'opener',
-  'flurry',
-  'watchful',
-  'parry',
-  'riposte',
-  'tough',
-  'splitter',
-  'prospector',
-  'netter',
-  'greenhand',
-  'masterwork',
-  'leftovers',
-  'secondflask',
-  'thirdflask',
-  'tracker',
-  'trophy',
-] as const;
-export type TalentId = (typeof TALENT_IDS)[number];
-export interface Talent {
-  readonly skill: SkillId;
-  readonly level: number;
-  readonly name: string;
-  readonly text: string;
-}
-export const TALENTS: Readonly<Record<TalentId, Talent>> = {
-  opener: { skill: 'attack', level: 20, name: 'First Word', text: 'The first blow of every fight is a lucky one' },
-  flurry: { skill: 'attack', level: 55, name: 'Loose Wrist', text: 'Blows land 10% faster' },
-  watchful: { skill: 'defence', level: 10, name: 'Watchful', text: 'Raises the shield against heavy blows, more often than not' },
-  parry: { skill: 'defence', level: 30, name: 'Parry', text: 'One blow in eight is turned aside' },
-  riposte: { skill: 'defence', level: 58, name: 'Riposte', text: 'Whoever is blocked is hit back' },
-  tough: { skill: 'health', level: 25, name: 'Up Again', text: 'Back on your feet in half the time' },
-  splitter: { skill: 'wood', level: 20, name: 'Clean Split', text: 'One log in six comes with another' },
-  prospector: { skill: 'mine', level: 20, name: 'Good Eye', text: 'One lump in six comes with another' },
-  netter: { skill: 'fish', level: 20, name: 'Two on a Hook', text: 'One catch in six comes with another' },
-  greenhand: { skill: 'farm', level: 20, name: 'Green Hands', text: 'Every harvest brings one more' },
-  masterwork: { skill: 'smith', level: 40, name: 'Masterwork', text: 'Epic work is twice as likely' },
-  leftovers: { skill: 'cook', level: 30, name: 'Leftovers', text: 'One pot in five makes two meals' },
-  secondflask: { skill: 'brew', level: 25, name: 'Strong Stomach', text: 'Two potions at once' },
-  thirdflask: { skill: 'brew', level: 60, name: 'Stronger Stomach', text: 'Three potions at once' },
-  tracker: { skill: 'hunt', level: 15, name: 'Tracker', text: 'Elites carry maps twice as often' },
-  trophy: { skill: 'hunt', level: 40, name: 'Trophy Room', text: 'Elites carry two pieces of gear' },
-};
-
 export const MAX_LEVEL = 99;
 
 /** Experience needed for each level: about half a minute of fitting work at first, over an hour at the end. */

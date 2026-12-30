@@ -21,4 +21,6 @@ export const POTIONS: readonly Potion[] = [
   { text: 'experience', power: 0.18, stat: 'wisdom' },
 ];
 export const POTION_TIME = 300;
-export const potionPower = (tier: number, level: number): number => (POTIONS[tier] as Potion).power * (1 + level * 0.008);
+/** Whoever brews at proper strength gets a quarter more out of all of them. */
+export const potionPower = (tier: number, level: number, strong = false): number =>
+  (POTIONS[tier] as Potion).power * (1 + level * 0.008) * (strong ? 1.25 : 1);

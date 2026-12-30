@@ -1,5 +1,6 @@
 import { type AbilityId, ARTS, type Arm } from '../game/content/abilities.ts';
 import { RUMOURS, type Spot, spotIn } from '../game/content/secrets.ts';
+import { TALENTS } from '../game/content/talents.ts';
 import { BUILDINGS, type Building } from '../game/content/village.ts';
 import { FIELDS, type Field, REGIONS, type Region } from '../game/content/world.ts';
 import { isMage } from '../game/derive.ts';
@@ -303,6 +304,13 @@ export class Scene {
         break;
       case 'trinket':
         effects.pop(sprite(`trinket-${e.id}`), hero.x, hero.y - 20);
+        break;
+      case 'boon':
+        effects.pop(sprite(TALENTS[e.id].icon), hero.x, hero.y - 22);
+        effects.ring(hero.x, hero.y - 9, e.id === 'vein' || e.id === 'nottoday' ? 34 : 20, '#f3cd4c', 0.6);
+        break;
+      case 'bag':
+        this.lift(sprite(`bag-${e.id}`));
         break;
       case 'map':
         this.lift('map');

@@ -1,9 +1,11 @@
 import type { AbilityId, TreasureId } from './content/abilities.ts';
+import type { BagId } from './content/bags.ts';
 import type { EnchantId } from './content/enchants.ts';
 import type { Item } from './content/items.ts';
 import type { ToolId } from './content/materials.ts';
 import type { DeedId, SongId } from './content/secrets.ts';
 import type { SkillId } from './content/skills.ts';
+import type { TalentId } from './content/talents.ts';
 
 /** Everything the game tells the outside world. Pictures, sounds and the message log all live off these. */
 export type GameEvent =
@@ -29,6 +31,9 @@ export type GameEvent =
   | { type: 'work' }
   | { type: 'stale'; skill: SkillId; tier: number }
   | { type: 'level'; skill: SkillId; level: number }
+  /** Something learned along the way has just paid off, in gold if there is any. */
+  | { type: 'boon'; id: TalentId; gold: number }
+  | { type: 'bag'; id: BagId }
   | { type: 'opened'; field: number }
   | { type: 'key'; region: number }
   | { type: 'region'; region: number }

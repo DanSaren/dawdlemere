@@ -1,4 +1,5 @@
 import { ABILITY_IDS, type AbilityId, type TreasureId } from './content/abilities.ts';
+import type { BagId } from './content/bags.ts';
 import type { Item, Kind, Slot } from './content/items.ts';
 import { type JobId, TOOL_IDS, type ToolId } from './content/materials.ts';
 import type { DeedId, SongId } from './content/secrets.ts';
@@ -7,7 +8,6 @@ import { PATCHES } from './content/village.ts';
 import { FIELDS, REGIONS } from './content/world.ts';
 
 export const SAVE_VERSION = 2;
-export const BAG_SIZE = 35;
 
 export type Stance = 'bold' | 'even' | 'wary';
 
@@ -33,6 +33,9 @@ export interface Foe {
   reach: number;
   /** Has not been hit yet, and minds its own business until then. */
   calm?: boolean;
+  /** Has hurt the hero already, and has already been cheated of the last blow. */
+  landed?: boolean;
+  cheated?: boolean;
   stun: number;
   burn: number;
   burnPower: number;
@@ -53,9 +56,16 @@ export interface Act {
   blows: number;
   /** Heavy blows stopped in this fight. */
   held: number;
+  /** What was left of the last blow, for whoever comes next. */
+  spill: number;
+  /** Pieces of work done in a row, and seconds left of a good vein. */
+  row: number;
+  vein: number;
+  /** Has got up again once in this dungeon. */
+  risen: boolean;
 }
 
-export type BuffId = 'hurry' | 'fortune' | 'bounty' | 'reel' | 'festival';
+export type BuffId = 'hurry' | 'fortune' | 'bounty' | 'reel' | 'festival' | 'fed';
 
 /** A piece of the field behind the houses. */
 export interface Patch {
@@ -82,6 +92,8 @@ export interface State {
   /** The rune in the staff, and how many casts are left in it. */
   charge: { tier: number; left: number };
   bag: Item[];
+  /** Bags earned on top of the first. */
+  bags: BagId[];
   nextItem: number;
   stance: Stance;
   bank: Record<string, number>;
@@ -176,6 +188,10 @@ export const newAct = (): Act => ({
   chew: 0,
   blows: 0,
   held: 0,
+  spill: 0,
+  row: 0,
+  vein: 0,
+  risen: false,
 });
 
 const record = <K extends string, V>(keys: readonly K[], value: (k: K) => V): Record<K, V> =>
@@ -198,6 +214,7 @@ export function newState(seed = 1): State {
     spell: null,
     charge: { tier: 0, left: 0 },
     bag: [],
+    bags: [],
     nextItem: 3,
     stance: 'even',
     bank: { 'meal-1': 5 },

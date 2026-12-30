@@ -179,9 +179,23 @@ export class App {
       text: this.game.state.time < 60 ? 'Welcome to Dawdlemere. There is no hurry.' : 'Welcome back. Everything is as you left it.',
       tone: 'gold',
     });
+    this.catchUp();
     requestAnimationFrame(this.frame);
     setInterval(() => !this.stopped && writeSave(this.game.state), SAVE_EVERY);
     setInterval(() => !this.stopped && writeSpare(this.game.state), 600000);
+  }
+
+  /** Somebody from before 2.5.0 has learned a good deal without having been told. */
+  private catchUp(): void {
+    const { state, derived } = this.game;
+    if (state.marks.along) return;
+    state.marks.along = 1;
+    if (derived.talents.size)
+      this.log.add({
+        text: `All that practice was good for more than you thought: you know ${derived.talents.size} tricks of the trade. Look under Skills, along the way.`,
+        icon: 'star',
+        tone: 'gold',
+      });
   }
 
   private show(id: PanelId): void {

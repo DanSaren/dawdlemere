@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { short, span } from '../src/core/format.ts';
 import { random, weighted } from '../src/core/rng.ts';
 import { ABILITY_IDS, ARMS, ART_LEVEL, ARTS, TREASURE } from '../src/game/content/abilities.ts';
+import { BAG_IDS, BAG_ROOM, BAG_SIZE, BAGS, bagSpace } from '../src/game/content/bags.ts';
 import { ENCHANT_IDS, ENCHANTS } from '../src/game/content/enchants.ts';
 import { type Item, KIND, KINDS, PERKS, SLOTS, UNIQUES } from '../src/game/content/items.ts';
 import { JOBS, MATERIAL_KINDS, MATERIAL_NAMES, materialId } from '../src/game/content/materials.ts';
@@ -12,6 +13,7 @@ import { QUESTS } from '../src/game/content/quests.ts';
 import { DEED_IDS, RUMOURS, SECRETS, SONG_IDS, SONGS, SPOTS } from '../src/game/content/secrets.ts';
 import { LEVEL_XP, levelAt, SKILL_IDS } from '../src/game/content/skills.ts';
 import { APPROACH, CASTS, SPARK } from '../src/game/content/spells.ts';
+import { TALENT_IDS, TALENTS, type TalentId } from '../src/game/content/talents.ts';
 import { lessonOf, levelOf, TIERS, tierOfField } from '../src/game/content/tiers.ts';
 import { TRINKET_IDS } from '../src/game/content/trinkets.ts';
 import { BUILDINGS, buildingNeeds, levelCap } from '../src/game/content/village.ts';
@@ -19,7 +21,7 @@ import { DUNGEON, FIELDS, foeXp, REGIONS } from '../src/game/content/world.ts';
 import { canWear, curioStars, itemNeeds, itemWorth } from '../src/game/derive.ts';
 import type { GameEvent } from '../src/game/events.ts';
 import { Game } from '../src/game/game.ts';
-import { BAG_SIZE, newState } from '../src/game/state.ts';
+import { newState, type Task } from '../src/game/state.ts';
 import { meet, useAbility } from '../src/game/systems/combat.ts';
 import { gesture } from '../src/game/systems/deeds.ts';
 import { harvest, plant } from '../src/game/systems/farm.ts';
@@ -108,11 +110,14 @@ test('a save from 2.0.0 opens with everything in it, and goes on', () => {
   const text = readFileSync(new URL('save-2.0.0.txt', import.meta.url), 'utf8');
   const state = importSave(text);
   const before = JSON.parse(Buffer.from(text.trim().split(':')[1] as string, 'base64').toString('utf8'));
-  const { spell, charge, ...known } = JSON.parse(JSON.stringify(state));
+  const { spell, charge, bags, ...known } = JSON.parse(JSON.stringify(state));
+  const { spill, row, vein, risen, ...act } = known.act;
+  known.act = act;
   // Abilities have been renamed since; the test after next looks at that.
   for (const s of [known, before]) for (const key of ['auto', 'cooldowns']) delete s[key];
   assert.deepEqual(known, before, 'nothing is lost or changed');
-  assert.deepEqual([spell, charge], [null, { tier: 0, left: 0 }], 'and what is new starts out empty');
+  assert.deepEqual([spell, charge, bags], [null, { tier: 0, left: 0 }, []], 'and what is new starts out empty');
+  assert.deepEqual([spill, row, vein, risen], [0, 0, 0, false]);
   const g = new Game(state);
   assert.ok(g.derived.totalLevel > 400);
   run(g, 120);
@@ -632,6 +637,9 @@ test('a staff casts the best spell there are runes for, and never one above it',
 
 test('a rune is good for ten casts, and the next best spell follows the last', () => {
   const g = mage(1, { 'rune-2': 1, 'rune-1': 1 });
+  // Before anybody has taught them to be thrifty.
+  g.state.xp.magic = LEVEL_XP[30] as number;
+  g.changed();
   const cast: number[] = [];
   g.on((e) => e.type === 'cast' && cast.push(e.spell));
   g.setTask({ kind: 'field', field: 14 });
@@ -760,4 +768,177 @@ test('abilities saved under their old names are still ticked or not', () => {
     ABILITY_IDS.map((id) => auto[id]),
     [false, false, true, false, true, false, true, true, true, true],
   );
+});
+
+// ---- Along the way
+
+/** A champion who has just learned one thing more, and nothing beyond it. */
+const taught = (id: TalentId, task?: Task): Game => {
+  const g = champion();
+  g.state.bosses.fill(1);
+  rich(g);
+  g.state.xp[TALENTS[id].skill] = LEVEL_XP[TALENTS[id].level] as number;
+  g.changed();
+  assert.ok(g.derived.talents.has(id));
+  if (task) assert.ok(g.setTask(task), id);
+  return g;
+};
+const heard = (g: Game): GameEvent[] => {
+  const all: GameEvent[] = [];
+  g.on((e) => all.push(e));
+  return all;
+};
+
+test('every skill teaches something all the way up, and never takes anything back', () => {
+  const rules = ['derive', 'game', ...['combat', 'farm', 'finds', 'loot', 'magic', 'trade', 'work'].map((f) => `systems/${f}`)]
+    .map((f) => readFileSync(new URL(`../src/game/${f}.ts`, import.meta.url), 'utf8'))
+    .join();
+  const drawn = JSON.parse(readFileSync(new URL('../src/assets/atlas.json', import.meta.url), 'utf8')) as Record<string, unknown>;
+  for (const id of TALENT_IDS) {
+    assert.ok(TALENTS[id].gives || rules.includes(`'${id}'`), `${id} does nothing`);
+    assert.ok(TALENTS[id].icon in drawn, `${id} has no picture`);
+  }
+  for (const skill of SKILL_IDS) {
+    const arts = skill === 'attack' || skill === 'magic' ? ARTS.slice(1).map((a) => ART_LEVEL[a]) : [];
+    const levels = [...arts, ...TALENT_IDS.filter((id) => TALENTS[id].skill === skill).map((id) => TALENTS[id].level)].sort(
+      (a, b) => a - b,
+    );
+    assert.ok(levels.length >= 8, skill);
+    assert.ok((levels[0] as number) <= 12 && levels.at(-1) === 99, skill);
+    levels.forEach((level, i) => assert.ok(level - (levels[i - 1] ?? 0) <= 21, `${skill} teaches nothing for long before ${level}`));
+  }
+  // What people had before 2.5.0, they keep.
+  const old = { opener: 20, flurry: 55, watchful: 10, parry: 30, riposte: 58, tough: 25, splitter: 20, prospector: 20, netter: 20 };
+  const more = { greenhand: 20, masterwork: 40, leftovers: 30, secondflask: 25, thirdflask: 60, tracker: 15, trophy: 40 };
+  for (const [id, level] of Object.entries({ ...old, ...more })) assert.ok(TALENTS[id as TalentId].level <= level, id);
+});
+
+test('what is learned in a fight shows in the fight', () => {
+  // The last word: nobody hangs on by a thread.
+  const last = taught('lastword', { kind: 'field', field: 14 });
+  last.on((e) => {
+    const { foe } = last.state.act;
+    if (e.type === 'hurt' && foe) assert.ok(foe.hp >= foe.max * 0.1);
+  });
+  run(last, 120);
+
+  // Once in a fight, and only once.
+  const brave = taught('nottoday');
+  const events = heard(brave);
+  brave.state.gear = {};
+  brave.state.bank = {};
+  brave.changed();
+  brave.setTask({ kind: 'field', field: 14 });
+  until(brave, () => brave.state.counts.deaths > 0);
+  assert.equal(events.filter((e) => e.type === 'boon' && e.id === 'nottoday').length, 1);
+
+  // A fall in a dungeon does not cost the way back, the first time.
+  const lost = taught('wherewasi');
+  lost.setTask({ kind: 'dungeon', region: 4 });
+  const fall = (): void => {
+    until(lost, () => lost.state.act.phase === 'fight');
+    Object.assign(lost.state.act, { phase: 'down', left: 1, foe: null });
+    until(lost, () => lost.state.act.phase !== 'down');
+  };
+  lost.state.act.step = 2;
+  fall();
+  assert.equal(lost.state.task.kind, 'dungeon');
+  assert.equal(lost.state.act.step, 2);
+  fall();
+  assert.equal(lost.state.task.kind, 'field');
+});
+
+test('what is learned at work shows in the stores', () => {
+  const tally = (id: TalentId, task: Task, what: string, pieces = 400): number => {
+    const g = taught(id);
+    // Only this one, so that nothing else gets into the count.
+    for (const other of SKILL_IDS) if (other !== TALENTS[id].skill) g.state.xp[other] = 0;
+    g.changed();
+    assert.ok(g.setTask(task), id);
+    const before = g.state.bank[what] as number;
+    let made = 0;
+    g.on((e) => {
+      if (e.type === 'made') made++;
+      if (e.type !== 'item' || e.from !== 'forge') return;
+      made++;
+      // A full bag would be taken apart, and put bars back.
+      g.state.bag = [];
+    });
+    until(g, () => made >= pieces, 7200);
+    return ((g.state.bank[what] as number) - before) / made;
+  };
+  assert.ok(tally('twotrees', { kind: 'job', job: 'wood', tier: 0 }, 'log-1') > 2);
+  assert.ok(tally('ladle', { kind: 'job', job: 'cook', tier: 0 }, 'meal-1') > 2);
+  assert.ok(tally('shavings', { kind: 'job', job: 'smelt', tier: 0 }, 'ore-1') === -2, 'only the wood is spared');
+  const ore = tally('clean', { kind: 'job', job: 'smelt', tier: 0 }, 'ore-1');
+  assert.ok(ore > -1.9 && ore < -1.7);
+  assert.ok(
+    Math.abs(tally('measure', { kind: 'forge', item: 'sword', tier: 0 }, 'bar-1', 300) / (KIND.sword.recipe.bar ?? 1) + 0.75) < 0.08,
+  );
+
+  const still = taught('patience', { kind: 'job', job: 'fish', tier: 0 });
+  const first = workTime(still, still.state.task);
+  run(still, 300);
+  assert.ok(Math.abs(first / workTime(still, still.state.task) - 1.25) < 0.03, 'a quarter faster, and no more than that');
+  const { met } = still.state.act;
+  still.setTask({ kind: 'job', job: 'fish', tier: 1 });
+  assert.equal(still.state.act.row, 0);
+  assert.equal(still.state.act.met, met);
+
+  const mark = taught('mark', { kind: 'forge', item: 'sword', tier: 0 });
+  const made = heard(mark);
+  run(mark, 600);
+  const forged = made.filter((e) => e.type === 'item');
+  assert.ok(forged.length > 20 && forged.every((e) => e.type === 'item' && e.item.rarity > 0));
+});
+
+test('a scarecrow picks what is ripe and leaves the giants', () => {
+  const g = taught('scarecrow');
+  plant(g, 0, 0);
+  plant(g, 1, 0);
+  Object.assign(g.state.patches[0] as object, { grown: 1 });
+  Object.assign(g.state.patches[1] as object, { grown: 1, giant: true });
+  const events = heard(g);
+  run(g, 1);
+  assert.equal(events.filter((e) => e.type === 'harvest').length, 1);
+  assert.equal(g.state.patches[1]?.giant, true);
+});
+
+test('a flask that is never quite empty needs one potion, and one that is does not', () => {
+  const g = taught('refill');
+  g.state.bank['potion-1'] = 1;
+  toggleDrink(g, 0);
+  run(g, 1000);
+  assert.equal(g.state.bank['potion-1'], 1);
+  assert.equal(g.state.flasks.length, 1);
+  g.state.bank['potion-1'] = 0;
+  run(g, 1000);
+  assert.equal(g.state.flasks.length, 0);
+});
+
+test('bags are earned, one for every corner of the game, and each only once', () => {
+  const g = champion();
+  const events = heard(g);
+  run(g, 5);
+  assert.equal(bagSpace(g.state), BAG_SIZE);
+  const { counts, elites, found } = g.state;
+  const earn = [
+    () => (counts.bounties = 5),
+    () => found.push(...TRINKET_IDS.slice(0, 12)),
+    () => (counts.maps = 5),
+    () => (counts.festivals = 3),
+    () => elites.fill(1, 0, 8),
+  ];
+  earn.forEach((deed, i) => {
+    assert.equal(BAG_IDS.filter((id) => BAGS[id].progress(g.state)[0] >= BAGS[id].progress(g.state)[1]).length, i);
+    deed();
+    run(g, 20);
+    assert.equal(bagSpace(g.state), BAG_SIZE + (i + 1) * BAG_ROOM);
+  });
+  assert.deepEqual(
+    events.flatMap((e) => (e.type === 'bag' ? [e.id] : [])),
+    BAG_IDS,
+  );
+  for (let i = 0; i < 200; i++) stow(g, makeItem(g, 'sword', 9, 3), 'foe');
+  assert.equal(g.state.bag.length, BAG_SIZE + 5 * BAG_ROOM);
 });

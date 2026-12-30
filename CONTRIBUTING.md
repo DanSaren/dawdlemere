@@ -56,6 +56,13 @@ what happens where it lands, and `src/scene/spells.ts` says how it gets there. C
 **An art.** What each weapon can do is in `src/game/content/abilities.ts`, its sign in `tools/art/sprites/arts.ts`, and
 how it looks in `src/scene/arts.ts`: one method for each, named after weapon and slot.
 
+**A milestone.** What a skill teaches along the way is one entry in `src/game/content/talents.ts`: a level between two
+tiers, a name, a line and a sign from the atlas. A bonus to a figure is data (`gives`); anything cleverer is one line
+where it takes effect. A sign nothing else has goes into `tools/art/sprites/knacks.ts`. Never move one to a higher level:
+somebody has it already.
+
+**A bag.** `src/game/content/bags.ts`: what it is given for, and where that is done. Its picture is in `knacks.ts` too.
+
 **A building or a wish.** `src/game/content/village.ts`, plus a drawing in `tools/art/sprites/village.ts`.
 
 **A secret.** A spot, a song or a deed: `src/game/content/secrets.ts`. Spots stand where a room has an `A`. Deeds are

@@ -7,6 +7,7 @@ import {
   RARITY_POWER,
   SLOTS,
   STAT_IDS,
+  type StatId,
   type Stats,
   TIER_STEP,
   UNIQUES,
@@ -15,8 +16,9 @@ import {
 import { materialId } from './content/materials.ts';
 import { POTIONS, type Potion, potionPower } from './content/potions.ts';
 import { SECRET_WISDOM } from './content/secrets.ts';
-import { levelAt, SKILL_IDS, type SkillId, TALENT_IDS, TALENTS, type TalentId } from './content/skills.ts';
+import { levelAt, SKILL_IDS, type SkillId } from './content/skills.ts';
 import { SPARK, spellStrength } from './content/spells.ts';
+import { TALENT_IDS, TALENTS, type TalentId } from './content/talents.ts';
 import { levelOf } from './content/tiers.ts';
 import { BUILDINGS, LANTERN_BONUS, patchesOpen, SUPPLIED } from './content/village.ts';
 import { CURIO_STARS, FIELDS } from './content/world.ts';
@@ -114,7 +116,7 @@ export function itemWorth(i: Item, mage = false): number {
 
 export const curioStars = (count: number): number => CURIO_STARS.filter((n) => count >= n).length;
 
-function gatherStats(state: State, brewing: number, gifts: Record<string, number>): Stats {
+function gatherStats(state: State, brewed: (tier: number) => number, gifts: Record<string, number>, talents: ReadonlySet<TalentId>): Stats {
   const stats = Object.fromEntries(STAT_IDS.map((id) => [id, 0])) as Stats;
   for (const slot of SLOTS) {
     const item = state.gear[slot];
@@ -130,13 +132,18 @@ function gatherStats(state: State, brewing: number, gifts: Record<string, number
   });
   for (const { tier } of state.flasks) {
     const { stat } = POTIONS[tier] as Potion;
-    if (stat) stats[stat] += potionPower(tier, brewing);
+    if (stat) stats[stat] += brewed(tier);
+  }
+  for (const id of talents) {
+    const { gives } = TALENTS[id];
+    for (const stat in gives) stats[stat as StatId] += gives[stat as StatId] ?? 0;
   }
   const wish = (id: string): boolean => state.wishes.includes(id);
   if (wish('shoes')) stats.swift += 0.06;
   if (wish('wishes')) stats.luck += 0.2;
   if (wish('table')) stats.wisdom += 0.12;
   if (state.buffs.festival) stats.wisdom += 0.2;
+  if (state.buffs.fed) stats.might += 0.1;
   stats.luck += state.pets.length * 0.03 + (gifts.observatory ?? 0);
   stats.hearty += gifts.henhouse ?? 0;
   stats.might += gifts.foundry ?? 0;
@@ -160,6 +167,7 @@ export function derive(state: State): Derived {
   const levels = Object.fromEntries(SKILL_IDS.map((id) => [id, levelAt(state.xp[id])])) as Record<SkillId, number>;
   const totalLevel = SKILL_IDS.reduce((sum, id) => sum + levels[id], 0);
   const talents = new Set(TALENT_IDS.filter((id) => levels[TALENTS[id].skill] >= TALENTS[id].level));
+  const has = (id: TalentId): boolean => talents.has(id);
   const bells = state.bosses.filter((n) => n > 0).length;
   const wish = (id: string): boolean => state.wishes.includes(id);
 
@@ -176,17 +184,19 @@ export function derive(state: State): Derived {
     gifts[b.id] = b.gift.per * level * (fed ? SUPPLIED.gift : 1);
   }
 
-  const stats = gatherStats(state, levels.brew, gifts);
+  const brewed = (tier: number): number => potionPower(tier, levels.brew, talents.has('strong'));
+  const stats = gatherStats(state, brewed, gifts, talents);
   const perks = new Set<PerkId>();
   for (const slot of SLOTS) {
     const unique = state.gear[slot]?.unique;
     if (unique) perks.add((UNIQUES[unique] as Unique).perk);
   }
   const drunk = (does: Potion['does']): number =>
-    state.flasks.reduce((sum, f) => (POTIONS[f.tier]?.does === does ? sum + potionPower(f.tier, levels.brew) : sum), 0);
+    state.flasks.reduce((sum, f) => (POTIONS[f.tier]?.does === does ? sum + brewed(f.tier) : sum), 0);
 
   const { stance, gear } = state;
-  const hearts = 3 + Math.floor(levels.health / 8) + bells + Math.floor(state.pieces / 4);
+  const hearts =
+    3 + Math.floor(levels.health / 8) + bells + Math.floor(state.pieces / 4) + (has('onemore') ? 1 : 0) + (has('threehearts') ? 3 : 0);
   const { weapon } = gear;
   const power = weapon ? itemPower(weapon) : 3;
   const armour = SLOTS.reduce((sum, slot) => sum + (gear[slot] ? itemGuard(gear[slot] as Item) : 0), 1.5);
@@ -207,15 +217,15 @@ export function derive(state: State): Derived {
     perks,
     maxHp: Math.round(hearts * HEART * (1 + stats.hearty)),
     attack: power * magic * (1 + 0.02 * (trained - 1)) * (1 + stats.might) * (stance === 'bold' ? 1.1 : 1),
-    swing: (weapon ? (KIND[weapon.kind].swing as number) : 1.4) / haste / (talents.has('flurry') ? 1.1 : 1),
+    swing: (weapon ? (KIND[weapon.kind].swing as number) : 1.4) / haste / (has('flurry') ? 1.1 : 1),
     guard: armour * (1 + 0.02 * (levels.defence - 1)) * (1 + stats.ward) * (stance === 'wary' ? 1.2 : 1),
     crit: Math.min(0.75, 0.05 + stats.keen),
     critPower: (perks.has('gamble') ? 3 : 2) * (weapon?.kind === 'axe' ? 1.5 : 1),
     haste,
     work:
       haste * (1 + stats.craft + drunk('work') + (gifts.windmill ?? 0)) * (perks.has('errand') ? 1.15 : 1) * (state.buffs.reel ? 1.25 : 1),
-    walk: (2 / haste) * (perks.has('stride') ? 0.5 : 1),
-    heal: (perks.has('feast') ? 2 : 1) * (wish('fare') ? 1.3 : 1) * (1 + (gifts.beehive ?? 0)),
+    walk: (2 / haste) * (perks.has('stride') ? 0.5 : 1) * (has('shortcut') ? 2 / 3 : 1),
+    heal: (perks.has('feast') ? 2 : 1) * (wish('fare') ? 1.3 : 1) * (1 + (gifts.beehive ?? 0)) * (has('salt') ? 1.15 : 1),
     regrow: 0.004 * (1 + 0.01 * levels.health) * (1 + drunk('regrow')),
     abilityPower: wish('fireworks') ? 1.35 : 1,
     spellPower: (1 + stats.arcane) * (1 + 0.01 * levels.magic) * unmetalled,
@@ -224,10 +234,11 @@ export function derive(state: State): Derived {
     cooldown: (perks.has('hourglass') ? 0.7 : 1) * (1 - Math.min(0.4, drunk('ready'))),
     bossPower: (wish('masks') ? 1.3 : 1) * (perks.has('giant') ? 1.25 : 1) * (weapon?.kind === 'spear' ? 1.15 : 1),
     abilities,
-    scent: (1 + 0.01 * levels.hunt) * (1 + (gifts.alehouse ?? 0) + drunk('scent')) * (perks.has('scent') ? 1.5 : 1),
+    scent:
+      (1 + 0.01 * levels.hunt) * (1 + (gifts.alehouse ?? 0) + drunk('scent')) * (perks.has('scent') ? 1.5 : 1) * (has('biggame') ? 1.5 : 1),
     double: 0.04 + stats.luck * 0.12 + (gifts.fishmonger ?? 0) + (perks.has('plenty') ? 1 / 6 : 0),
-    growth: (1 + (gifts.plot ?? 0)) * (perks.has('garden') ? 1.33 : 1),
-    flasks: 1 + (talents.has('secondflask') ? 1 : 0) + (talents.has('thirdflask') ? 1 : 0),
+    growth: (1 + (gifts.plot ?? 0)) * (perks.has('garden') ? 1.33 : 1) * (has('early') ? 1.15 : 1) * (has('evergreen') ? 2 : 1),
+    flasks: 1 + (['secondflask', 'thirdflask', 'fourthflask'] as const).filter(has).length,
     patches: patchesOpen(state.buildings.plot ?? 0),
     bells,
     secrets: state.spots.length + state.songs.length + state.deeds.length,

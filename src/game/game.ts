@@ -9,6 +9,7 @@ import { DUNGEON, FIELDS, FIELDS_PER_REGION, type Field, REGIONS, regionOf } fro
 import { canWear, type Derived, derive } from './derive.ts';
 import type { GameEvent, Listener } from './events.ts';
 import { type BuffId, newAct, type State, type Task } from './state.ts';
+import { packed } from './systems/bags.ts';
 import { fight, meet } from './systems/combat.ts';
 import { idle, witness } from './systems/deeds.ts';
 import { farmTick } from './systems/farm.ts';
@@ -53,6 +54,7 @@ export class Game {
   emit(event: GameEvent): void {
     witness(this, event);
     for (const listener of this.listeners) listener(event);
+    if (event.type !== 'bag') packed(this);
   }
 
   // ---- What is open
@@ -177,6 +179,7 @@ export class Game {
     if (state.phoenix > 0) state.phoenix -= dt;
     if (act.shield > 0) act.shield -= dt;
     if (act.chew > 0) act.chew -= dt;
+    if (act.vein > 0) act.vein -= dt;
     drift(this, dt);
     idle(this, dt);
     farmTick(this, dt);
@@ -196,7 +199,7 @@ export class Game {
   private mend(dt: number): void {
     const { state, derived } = this;
     if (state.hp >= derived.maxHp) return;
-    const rest = derived.perks.has('sleepless') ? 15 : 5;
+    const rest = (derived.perks.has('sleepless') ? 15 : 5) * (derived.talents.has('walkitoff') ? 2 : 1);
     const pace = state.act.phase === 'fight' ? 1 : state.act.phase === 'down' ? 0 : rest;
     state.hp = Math.min(derived.maxHp, state.hp + derived.maxHp * derived.regrow * pace * dt);
   }
@@ -214,8 +217,12 @@ export class Game {
     const { act, task } = state;
     if (act.phase === 'down') {
       state.hp = this.derived.maxHp;
-      if (task.kind === 'dungeon') this.setTask(state.last);
-      else this.stroll();
+      if (task.kind !== 'dungeon') this.stroll();
+      else if (!act.risen && this.derived.talents.has('wherewasi')) {
+        act.risen = true;
+        this.stroll();
+        this.emit({ type: 'boon', id: 'wherewasi', gold: 0 });
+      } else this.setTask(state.last);
       return;
     }
     if (act.phase === 'open') {

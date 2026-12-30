@@ -58,6 +58,7 @@ export function befriend(g: Game, id: string): void {
 // ---- Wisps: small lights that drift by and reward whoever is looking
 
 const SHOWN = 16;
+const fishing = ({ state: { task, act } }: Game): boolean => task.kind === 'job' && task.job === 'fish' && act.phase === 'work';
 
 export function drift(g: Game, dt: number): void {
   const { wisp, wishes } = g.state;
@@ -66,7 +67,11 @@ export function drift(g: Game, dt: number): void {
     if (wisp.left <= 0) g.emit({ type: 'wisp', shown: false });
     return;
   }
-  wisp.next -= dt * (g.derived.perks.has('glow') ? 2 : 1) * (wishes.includes('glimmer') ? 1.4 : 1);
+  wisp.next -=
+    dt *
+    (g.derived.perks.has('glow') ? 2 : 1) *
+    (wishes.includes('glimmer') ? 1.4 : 1) *
+    (g.derived.talents.has('company') && fishing(g) ? 2 : 1);
   if (wisp.next > 0) return;
   wisp.next = between(g.state, 140, 320);
   wisp.left = SHOWN;

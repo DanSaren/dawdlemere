@@ -81,7 +81,11 @@ function strike(g: Game, foe: Foe, amount: number, by: By, lucky = false): boole
   if (foe.boss || foe.elite) amount *= d.bossPower * (1 + 0.004 * d.levels.hunt);
   else if (state.bounty?.field === foe.field) amount *= 1 + 0.004 * d.levels.hunt;
   if (d.perks.has('finisher') && foe.hp < foe.max * 0.2) amount *= 2;
+  if (d.talents.has('neighbours')) amount *= 1 + 0.03 * curioStars(state.curios[foe.field] ?? 0);
+  if (d.talents.has('beans') && state.hp > d.maxHp * 0.75) amount *= 1.1;
   foe.hp -= amount;
+  if (foe.hp <= 0) state.act.spill = by === 'blow' && d.talents.has('follow') ? Math.min(-foe.hp, 2 * d.attack) : 0;
+  else if (d.talents.has('lastword') && foe.hp < foe.max * (foe.boss ? 0.05 : 0.1)) foe.hp = 0;
   foe.calm = false;
   g.emit({ type: 'hit', amount, lucky, by });
   if (foe.hp > 0) return false;
@@ -94,33 +98,38 @@ function smoulder(foe: Foe, power: number): void {
   foe.burn = Math.max(foe.burn, 3);
 }
 
-/** Takes a cast out of the rune in the staff, or puts in a new rune. */
-function load(g: Game): void {
+/** Takes a cast out of the rune in the staff, or puts in a new rune. Returns true for the very last cast of one. */
+function load(g: Game): boolean {
   const { state } = g;
   const { charge } = state;
   const spell = g.derived.spell ?? SPARK;
-  if (spell === SPARK) return;
+  if (spell === SPARK) return false;
   if (charge.tier !== spell || charge.left <= 0) {
     take(g, materialId('rune', spell), 1);
     Object.assign(charge, { tier: spell, left: CASTS });
   }
+  const { talents } = g.derived;
+  if (talents.has('thrift') && chance(state, 0.25)) return false;
   charge.left--;
+  return charge.left <= 0 && talents.has('dregs');
 }
 /** What a spell does besides hurting. */
 function afterglow(g: Game, foe: Foe, spell: number, amount: number): void {
   const does = SPELLS[spell]?.does;
-  if (does === 'slow') foe.swing += 0.14;
-  else if (does === 'burn') smoulder(foe, amount * 0.08);
-  else if (does === 'hold' && foe.stun <= 0 && chance(g.state, 0.12)) foe.stun = foe.boss ? 0.4 : 0.9;
-  else if (does === 'push' && !foe.boss && foe.reach <= 0 && chance(g.state, 0.2)) foe.reach = WASHED;
+  const more = g.derived.talents.has('weather') ? 2 : 1;
+  if (does === 'slow') foe.swing += 0.14 * more;
+  else if (does === 'burn') smoulder(foe, amount * 0.08 * more);
+  else if (does === 'hold' && foe.stun <= 0 && chance(g.state, 0.12 * more)) foe.stun = foe.boss ? 0.4 : 0.9;
+  else if (does === 'push' && !foe.boss && foe.reach <= 0 && chance(g.state, 0.2 * more)) foe.reach = WASHED;
 }
 
 function blow(g: Game, foe: Foe): void {
   const { state, derived: d } = g;
   const { spell } = d;
+  let dregs = false;
   if (spell === null) g.emit({ type: 'swing' });
   else {
-    load(g);
+    dregs = load(g);
     g.emit({ type: 'cast', spell });
     // The last rune of its kind: from the next cast on it is something else.
     if (!loaded(state, spell) && spell !== SPARK) {
@@ -130,14 +139,17 @@ function blow(g: Game, foe: Foe): void {
       state.marks.empty = state.time;
     }
   }
-  const times = d.perks.has('echo') && chance(state, 0.2) ? 2 : 1;
+  const again = (d.perks.has('echo') ? 0.2 : 0) + (spell !== null && d.talents.has('second') ? 0.2 : 0);
+  const times = again && chance(state, again) ? 2 : 1;
   const flame = woven(g, 'flame') + (d.perks.has('ember') ? 0.18 : 0);
   const [thirst, storm] = [woven(g, 'thirst'), woven(g, 'storm')];
   for (let i = 0; i < times; i++) {
     const lucky = chance(state, d.crit) || (state.act.blows === 0 && d.talents.has('opener'));
     const beam = d.perks.has('beam') && state.hp >= d.maxHp - 0.5 ? 1.4 : 1;
-    const amount = d.attack * between(state, 0.8, 1.2) * (lucky ? d.critPower : 1) * beam;
+    const amount = d.attack * between(state, 0.8, 1.2) * (lucky ? d.critPower : 1) * beam * (dregs ? 2 : 1) + state.act.spill;
+    state.act.spill = 0;
     state.act.blows++;
+    if (lucky && d.talents.has('unsteady')) foe.swing += 0.25;
     if (d.perks.has('leech')) state.hp = Math.min(d.maxHp, state.hp + d.maxHp * 0.008);
     if (thirst) state.hp = Math.min(d.maxHp, state.hp + d.maxHp * thirst);
     if (d.perks.has('toll') && state.act.blows % 10 === 0) foe.stun = Math.max(foe.stun, 1.5);
@@ -198,6 +210,7 @@ export function useAbility(g: Game, id: AbilityId, byHand: boolean): boolean {
   if (ability.push && !foe.boss && foe.reach <= 0) foe.reach = WASHED;
   const lucky = ability.sure === true || chance(state, d.crit);
   strike(g, foe, d.attack * power * between(state, 0.9, 1.1) * (lucky ? d.critPower : 1), id, lucky);
+  if (act.foe !== foe && d.talents.has('encore')) cooldowns[id] = (cooldowns[id] ?? 0) / 2;
   return true;
 }
 
@@ -214,7 +227,10 @@ function eat(g: Game): void {
   if (choice < 0) return;
   take(g, materialId('meal', choice), 1);
   heal(g, (MEAL_HEALS[choice] as number) * d.heal, 'meal');
-  state.act.chew = 2.4;
+  state.act.chew = d.talents.has('sandwich') ? 1.2 : 2.4;
+  if (!d.talents.has('wellfed')) return;
+  state.buffs.fed = 120;
+  g.changed();
 }
 
 function heal(g: Game, amount: number, by: Extract<GameEvent, { type: 'heal' }>['by']): void {
@@ -232,7 +248,8 @@ function hurt(g: Game, foe: Foe, heavy: boolean): void {
   const { state, derived: d } = g;
   const { act } = state;
   const watchful = d.talents.has('watchful') ? 0.55 : 0.2;
-  if (act.shield > 0 || (heavy ? chance(state, watchful) : d.talents.has('parry') && chance(state, 1 / 8))) {
+  const parry = d.talents.has('steady') ? 1 / 5 : d.talents.has('parry') ? 1 / 8 : 0;
+  if (act.shield > 0 || (heavy ? chance(state, watchful) : parry && chance(state, parry))) {
     act.shield = 0;
     state.counts.blocks++;
     if (heavy) {
@@ -240,12 +257,15 @@ function hurt(g: Game, foe: Foe, heavy: boolean): void {
       act.held++;
     }
     g.emit({ type: 'blocked', heavy });
+    if (d.talents.has('gather')) state.hp = Math.min(d.maxHp, state.hp + d.maxHp * 0.03);
     const back = (d.talents.has('riposte') ? 0.8 : 0) + (d.perks.has('mirror') ? 3 : 0);
     if (back) strike(g, foe, d.attack * back, 'thorns');
     return;
   }
   const guard = d.guard * (d.perks.has('bulwark') && state.hp < d.maxHp / 2 ? 1.4 : 1);
-  const amount = foeBite(foe.field) * biteOf(foe, heavy) * taken(foeThreat(foe.field), guard) * between(state, 0.8, 1.2);
+  const softer = (d.talents.has('braced') && !foe.landed ? 2 / 3 : 1) * (d.talents.has('unmoved') && (foe.boss || foe.elite) ? 0.75 : 1);
+  foe.landed = true;
+  const amount = foeBite(foe.field) * biteOf(foe, heavy) * taken(foeThreat(foe.field), guard) * between(state, 0.8, 1.2) * softer;
   state.hp -= amount;
   g.emit({ type: 'hurt', amount, heavy });
   if (state.hp <= 0 && !saved(g, foe)) return;
@@ -257,6 +277,12 @@ function hurt(g: Game, foe: Foe, heavy: boolean): void {
 function saved(g: Game, foe: Foe): boolean {
   const { state, derived: d } = g;
   const { act } = state;
+  if (d.talents.has('nottoday') && !foe.cheated) {
+    foe.cheated = true;
+    state.hp = d.maxHp * 0.1;
+    g.emit({ type: 'boon', id: 'nottoday', gold: 0 });
+    return true;
+  }
   if (d.perks.has('phoenix') && state.phoenix <= 0) {
     state.phoenix = PHOENIX;
     state.hp = d.maxHp / 2;
@@ -264,7 +290,8 @@ function saved(g: Game, foe: Foe): boolean {
     return true;
   }
   if (state.fairies > 0) {
-    state.fairies--;
+    if (d.talents.has('fairyfriend') && chance(state, 0.5)) g.emit({ type: 'boon', id: 'fairyfriend', gold: 0 });
+    else state.fairies--;
     state.hp = 0;
     heal(g, d.maxHp, 'fairy');
     return true;
@@ -382,7 +409,12 @@ function fell(g: Game, foe: Foe): void {
   const xp = foeXp(field) * (size?.xp ?? (FIELDS[field] as Field).monster.hp * (inside ? DUNGEON_HP : 1)) * doubled;
   trainFighting(g, field, xp);
   if (elite) learn(g, 'hunt', foeXp(field) * ELITE.xp * 0.8);
-  if (chance(state, 0.15)) heal(g, HEART, 'heart');
+  if (elite && !state.lured && d.talents.has('cousin') && chance(state, 0.25)) {
+    state.lured = true;
+    g.emit({ type: 'boon', id: 'cousin', gold: 0 });
+  }
+  const big = d.talents.has('bighearted') ? 2 : 1;
+  if (chance(state, 0.15 * big)) heal(g, HEART * big, 'heart');
 
   lootFoe(g, field, boss ? 'boss' : elite ? 'elite' : 'foe');
   if (boss) {
@@ -397,7 +429,8 @@ function fell(g: Game, foe: Foe): void {
     const kills = (state.kills[field] as number) + 1;
     state.kills[field] = kills;
     if (kills === FIELDS[field]?.clear) g.emit(field % 3 === 2 ? { type: 'key', region } : { type: 'opened', field: field + 1 });
-    if (chance(state, elite ? 0.5 : (1 / 70) * (1 + d.stats.luck))) findCurio(g, field);
+    const kept = d.talents.has('keepsakes') ? 2 : 1;
+    if (chance(state, kept * (elite ? 0.5 : (1 / 70) * (1 + d.stats.luck)))) findCurio(g, field);
     countBounty(g, field);
   }
 }
@@ -419,7 +452,7 @@ export function postBounty(g: Game): void {
   const others = open.slice(-4).filter((i) => i !== state.bounty?.field);
   state.bounty = { field: pick(state, others.length ? others : open), need: whole(state, 4, 8) * 5, have: 0 };
 }
-export const swapPrice = (g: Game): number => Math.round(foeGold(g.furthest) * 10);
+export const swapPrice = (g: Game): number => (g.derived.talents.has('fairswap') ? 0 : Math.round(foeGold(g.furthest) * 10));
 /** Somebody else may have that one. */
 export function swapBounty(g: Game): boolean {
   const price = swapPrice(g);
@@ -428,7 +461,9 @@ export function swapBounty(g: Game): boolean {
   postBounty(g);
   return true;
 }
-export const bountyGold = (field: number, need: number): number => foeGold(field) * need * 1.5;
+/** Once a name is well known, it is paid for as well. */
+const renown = (g: Game): number => (g.derived.talents.has('wellknown') ? 2 : 1);
+export const bountyGold = (g: Game, field: number, need: number): number => foeGold(field) * need * 1.5 * renown(g);
 
 function countBounty(g: Game, field: number): void {
   const { state } = g;
@@ -438,14 +473,14 @@ function countBounty(g: Game, field: number): void {
     return;
   }
   if (bounty.field !== field || ++bounty.have < bounty.need) return;
-  const gold = bountyGold(field, bounty.need);
+  const gold = bountyGold(g, field, bounty.need);
   earn(g, gold);
   state.counts.bounties++;
   g.emit({ type: 'bounty', field, gold });
   learn(g, 'hunt', foeXp(field) * bounty.need * 0.45);
   const tier = tierOfField(field);
-  if (random(state) < 0.5) store(g, materialId('bar', tier), 6);
-  else store(g, materialId('rune', tier), 8);
-  store(g, materialId('hide', tier), 5);
+  if (random(state) < 0.5) store(g, materialId('bar', tier), 6 * renown(g));
+  else store(g, materialId('rune', tier), 8 * renown(g));
+  store(g, materialId('hide', tier), 5 * renown(g));
   postBounty(g);
 }

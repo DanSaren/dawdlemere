@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.5.0
+
+Milestones worth looking forward to, and bags worth earning. Saves go on where they were, and whatever your levels have
+already earned is yours at once.
+
+- Every skill now teaches eight to ten things along the way, up to one last big one at level 99: 95 in all, where there
+  were 16. Most of them change how something works. Woodcutters find nests, miners strike veins, anglers pull up bottle
+  post and chests, smiths put their mark on things and stop making anything common, a scarecrow brings in the harvest,
+  and somebody who has got very good at defence refuses, once in every fight, to fall over.
+- Skills help each other: shavings feed the furnace, years with an axe make for a stronger arm, a well-cooked meal for a
+  harder blow.
+- "Along the way" is a row of signs right under the skill, with the next one marked and how far off it is. When you get
+  there, it is announced by name, and finds along the way show up in the picture and in the log.
+- Room for more gear, eight pieces at a time, up to 75. Five bags are out there, each for another corner of the game:
+  bounties, trinkets, buried treasure, festivals and elites. The inventory shows those still missing and how far along
+  you are; press one to go where it is earned.
+
 ## 2.4.1
 
 A map you can read at a glance, and foes who mind their own business. Saves go on where they were.

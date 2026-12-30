@@ -5,14 +5,15 @@ import { POTION_TIME } from '../content/potions.ts';
 import { SONG_IDS, SONGS, type SongId } from '../content/secrets.ts';
 import type { Game } from '../game.ts';
 import { water } from './farm.ts';
-import { type Price, pay, practise, take } from './growth.ts';
+import { has, type Price, pay, practise, take } from './growth.ts';
 
 // ---- Enchanting: one enchantment to a piece, and the last one stays
 
 export function enchantOrder(g: Game, item: Item): Price & { rank: number } {
   const rank = rankAt(g.derived.levels.magic);
   const { gold, runes } = enchantPrice(item.tier, rank);
-  return { rank, gold, goods: [{ id: materialId('rune', item.tier), count: runes }] };
+  const less = g.derived.talents.has('thread') ? 0.5 : 1;
+  return { rank, gold, goods: [{ id: materialId('rune', item.tier), count: Math.ceil(runes * less) }] };
 }
 export const enchantsFor = (item: Item): EnchantId[] =>
   (Object.keys(ENCHANTS) as EnchantId[]).filter((id) => ENCHANTS[id].slots.includes(KIND[item.kind].slot));
@@ -25,7 +26,8 @@ export function enchant(g: Game, item: Item, id: EnchantId): boolean {
   item.enchant = { id, rank: order.rank };
   g.state.counts.enchanted++;
   g.changed();
-  practise(g, 'magic', workXp(item.tier) * (order.goods[0]?.count ?? 1) * 0.9, item.tier);
+  // There is as much to learn from it, however few runes it takes.
+  practise(g, 'magic', workXp(item.tier) * enchantPrice(item.tier, order.rank).runes * 0.9, item.tier);
   g.emit({ type: 'enchanted', item, id, rank: order.rank });
   return true;
 }
@@ -33,6 +35,9 @@ export function enchant(g: Game, item: Item, id: EnchantId): boolean {
 // ---- Potions: a list of what to keep drinking
 
 export const lasting = (g: Game): number => (g.state.wishes.includes('wicks') ? 1.5 : 1);
+
+/** Seconds a potion lasts. */
+export const potionTime = (g: Game): number => POTION_TIME * lasting(g) * (g.derived.talents.has('sips') ? 4 / 3 : 1);
 
 export function toggleDrink(g: Game, tier: number): void {
   const { drink } = g.state;
@@ -53,10 +58,12 @@ export function potionTick(g: Game, dt: number): void {
       g.changed();
     }
   }
-  if (state.flasks.length >= g.derived.flasks) return;
+  const { flasks, talents } = g.derived;
+  if (state.flasks.length >= flasks) return;
+  const refill = talents.has('refill');
   for (const tier of state.drink) {
-    if (state.flasks.some((f) => f.tier === tier) || !take(g, materialId('potion', tier), 1)) continue;
-    state.flasks.push({ tier, left: POTION_TIME * lasting(g) });
+    if (state.flasks.some((f) => f.tier === tier) || !(refill ? has : take)(g, materialId('potion', tier), 1)) continue;
+    state.flasks.push({ tier, left: potionTime(g) });
     state.counts.drunk++;
     g.changed();
     g.emit({ type: 'drunk', tier });

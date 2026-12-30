@@ -10,12 +10,13 @@ import { icon } from './icon.ts';
 import { tip } from './tooltip.ts';
 import { type Banner, field, region, taskWords } from './words.ts';
 
-const BUFFS: Record<BuffId, [string, 'boots-9' | 'house' | 'star' | 'pipe' | 'lantern']> = {
+const BUFFS: Record<BuffId, [string, 'boots-9' | 'house' | 'star' | 'pipe' | 'lantern' | 'meal-5']> = {
   hurry: ['Tailwind: everything goes much faster', 'boots-9'],
   fortune: ['Market day: the village earns threefold', 'house'],
   bounty: ['Clear head: double experience and gold from foes', 'star'],
   reel: ['The Miller’s Reel: work goes a quarter faster', 'pipe'],
   festival: ['Good spirits after the festival: 20% more experience', 'lantern'],
+  fed: ['Well fed: 10% more damage', 'meal-5'],
 };
 const BANNER_TIME = 3200;
 const STEPS = [1.5, 1, 0.75, 0.5] as const;

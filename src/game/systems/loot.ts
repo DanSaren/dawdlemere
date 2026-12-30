@@ -1,4 +1,5 @@
 import { between, chance, pick, random, weighted, whole } from '../../core/rng.ts';
+import { bagSpace } from '../content/bags.ts';
 import { ENCHANT_IDS, ENCHANTS, type EnchantId } from '../content/enchants.ts';
 import {
   type Item,
@@ -15,13 +16,13 @@ import {
   type Unique,
 } from '../content/items.ts';
 import { type MaterialKind, materialId } from '../content/materials.ts';
+import type { TalentId } from '../content/talents.ts';
 import { levelOf, tierOfField } from '../content/tiers.ts';
 import { TRINKETS, type Trinket } from '../content/trinkets.ts';
 import { foeGold } from '../content/world.ts';
 import { canWear, isMage, itemWorth } from '../derive.ts';
 import type { GameEvent } from '../events.ts';
 import type { Game } from '../game.ts';
-import { BAG_SIZE } from '../state.ts';
 import { earn, store } from './growth.ts';
 
 export type Source = Extract<GameEvent, { type: 'item' }>['from'];
@@ -60,18 +61,19 @@ export function rollRarity(g: Game, weights: readonly number[]): Rarity {
 }
 
 /** What comes back when a piece is taken apart: about a third of what went in, and runes from finer work. */
-export function salvageOf(item: Item): { id: string; count: number }[] {
+export function salvageOf(g: Game, item: Item): { id: string; count: number }[] {
+  const more = g.derived.talents.has('scraps') ? 1.5 : 1;
   const { recipe } = KIND[item.kind];
   const parts = (Object.entries(recipe as Recipe) as [MaterialKind, number][]).filter(([kind]) => kind !== 'rune');
   const out = parts
-    .map(([kind, n]) => ({ id: materialId(kind, item.tier), count: Math.round(n * 0.35 * (1 + item.rarity * 0.3)) }))
+    .map(([kind, n]) => ({ id: materialId(kind, item.tier), count: Math.round(n * 0.35 * (1 + item.rarity * 0.3) * more) }))
     .filter((x) => x.count > 0);
-  const runes = item.rarity * 2 + (item.enchant?.rank ?? 0) * 2;
+  const runes = Math.round((item.rarity * 2 + (item.enchant?.rank ?? 0) * 2) * more);
   if (runes) out.push({ id: materialId('rune', item.tier), count: runes });
   return out;
 }
 export function salvage(g: Game, item: Item): void {
-  for (const { id, count } of salvageOf(item)) store(g, id, count);
+  for (const { id, count } of salvageOf(g, item)) store(g, id, count);
 }
 
 const worn = (g: Game, item: Item): Item | undefined => g.state.gear[KIND[item.kind].slot];
@@ -103,7 +105,7 @@ export function stow(g: Game, item: Item, from: Source): void {
     return;
   }
   bag.push(item);
-  if (bag.length > BAG_SIZE) {
+  if (bag.length > bagSpace(g.state)) {
     // The best piece for each slot stays; the rest is judged against what is worn in its place.
     const slot = (i: Item): string => KIND[i.kind].slot;
     const worth = (i: Item): number => itemWorth(i, isMage(g.state));
@@ -125,7 +127,12 @@ const held = (g: Game, id: string): boolean =>
   g.state.bag.some((i) => i.unique === id) || Object.values(g.state.gear).some((i) => i.unique === id);
 function tryUnique(g: Game, from: Unique['from'], at: number, odds: number, source: Source): void {
   for (const [id, u] of Object.entries(UNIQUES))
-    if (u.from === from && u.at === at && !held(g, id) && chance(g.state, odds * (1 + g.derived.stats.luck)))
+    if (
+      u.from === from &&
+      u.at === at &&
+      !held(g, id) &&
+      chance(g.state, odds * (1 + g.derived.stats.luck) * (g.derived.talents.has('legends') ? 2 : 1))
+    )
       stow(g, makeUnique(g, id), source);
 }
 
@@ -155,7 +162,8 @@ export function lootFoe(g: Game, field: number, kind: 'foe' | 'elite' | 'boss'):
   tryUnique(g, 'region', region, 1 / 1800, 'foe');
   // Magic draws magic: some of what was cast comes back.
   if (derived.spell !== null && chance(state, 0.2)) store(g, materialId('rune', tier), 1);
-  if (chance(state, 0.4)) store(g, materialId('hide', tier), chance(state, derived.double) ? 2 : 1);
+  if (chance(state, 0.4))
+    store(g, materialId('hide', tier), (chance(state, derived.double) ? 2 : 1) + (derived.talents.has('skinner') ? 1 : 0));
   if (chance(state, 0.03 * luck)) stow(g, makeItem(g, pick(state, KINDS), foeTier(g, field), rollRarity(g, ODDS.foe), 0.08), 'foe');
   if (chance(state, 0.025 * luck * (derived.perks.has('packrat') ? 3 : 1))) findTrinket(g, region);
   dropMap(g, 0.0035 * luck);
@@ -198,7 +206,7 @@ export function sellTrinkets(g: Game): number {
   return gold;
 }
 
-function dropMap(g: Game, odds: number): void {
+export function dropMap(g: Game, odds: number): void {
   const { state } = g;
   if (state.map || !chance(state, odds * (g.derived.perks.has('cartographer') ? 2 : 1))) return;
   const open = state.kills.map((_, i) => i).filter((i) => g.fieldOpen(i));
@@ -207,9 +215,10 @@ function dropMap(g: Game, odds: number): void {
 }
 
 /** What a smith can hope for: the further beyond the metal's level, the finer. */
-export function forgeOdds(ahead: number, masterwork = false): readonly number[] {
+export function forgeOdds(ahead: number, talents: ReadonlySet<TalentId>): readonly number[] {
   const skill = Math.max(0, Math.min(1, ahead / 20));
-  return [58 - 40 * skill, 32 + 8 * skill, 9 + 23 * skill, (1 + 9 * skill) * (masterwork ? 2 : 1)];
+  const [common, fine, rare] = [talents.has('mark') ? 0 : 58 - 40 * skill, 32 + 8 * skill, 9 + 23 * skill];
+  return [common, fine, rare, talents.has('opus') ? common + fine + rare : (1 + 9 * skill) * (talents.has('masterwork') ? 2 : 1)];
 }
 
 /** The best there is in the bag for every slot, among what the hero may wear. */

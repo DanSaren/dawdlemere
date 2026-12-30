@@ -1,3 +1,4 @@
+import { TALENT_IDS, TALENTS } from '../game/content/talents.ts';
 import type { GameEvent } from '../game/events.ts';
 import type { Settings } from '../platform/settings.ts';
 
@@ -131,8 +132,8 @@ export class Sound {
   hear(e: GameEvent, focused: boolean): void {
     if (!this.settings.effects) return;
     const grand =
-      ['treasure', 'region', 'key', 'pet', 'heartpiece', 'curio', 'down', 'ranout', 'map', 'deed', 'dug'].includes(e.type) ||
-      (e.type === 'level' && e.level % 5 === 0) ||
+      ['treasure', 'region', 'key', 'pet', 'heartpiece', 'curio', 'down', 'ranout', 'map', 'deed', 'dug', 'bag'].includes(e.type) ||
+      (e.type === 'level' && (e.level % 5 === 0 || TALENT_IDS.some((t) => TALENTS[t].skill === e.skill && TALENTS[t].level === e.level))) ||
       (e.type === 'met' && e.elite) ||
       (e.type === 'item' && e.item.rarity >= 3 && !e.melted) ||
       (e.type === 'wisp' && e.shown);
@@ -271,6 +272,13 @@ export class Sound {
           'sine',
         );
         break;
+      case 'boon':
+        this.tune([
+          [0, 10, 0.1, 0.4],
+          [0.09, 15, 0.1, 0.4],
+          [0.18, 19, 0.3, 0.5],
+        ]);
+        break;
       case 'trinket':
         if (e.first)
           this.tune([
@@ -294,6 +302,7 @@ export class Sound {
         break;
       case 'treasure':
       case 'heartpiece':
+      case 'bag':
       case 'region':
         this.tune(
           [

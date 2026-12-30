@@ -334,7 +334,21 @@ const errands: Part = async (browser, url) => {
   assert.equal(await page.evaluate(() => game.state.counts.enchanted), 1);
   await reads(page, '.detail', /Warding|Vitality|Thorns/);
 
+  // A bag that is still out there shows how far along it is, and leads to where it is earned.
+  await reads(page, '.bags .tile:nth-child(3)', /^\d\/5$/);
+  await page.evaluate(() => (game.state.counts.maps = 5));
+  await reads(page, '.bags .tile:nth-child(3)', /^\+8$/);
+  await reads(page, '.log', /Digger’s Haversack! Room for 8 more/);
+  await page.click('.bags .tile.locked');
+  await page.waitForSelector('.bags', { hidden: true });
+
   await tab(page, 'Skills');
+  await page.click('.skill[aria-label="Cooking"]');
+  await page.click('.path .tile:last-child');
+  await reads(page, '.talent', /Bottomless Ladle.*In \d+ levels/s);
+  await page.click('.path .tile:first-child');
+  await reads(page, '.talent', /Pinch of Salt.*Learned/s);
+
   await page.click('.skill[aria-label="Smithing"]');
   await page.click('.metals .tile:nth-child(1)');
   await page.click('.tile[aria-label="Shield"]');

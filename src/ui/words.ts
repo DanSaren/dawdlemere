@@ -1,13 +1,15 @@
 import { percent, short, span } from '../core/format.ts';
-import { ARMS, ART_LEVEL, ARTS, abilityOf, TREASURE } from '../game/content/abilities.ts';
+import { TREASURE } from '../game/content/abilities.ts';
+import { BAG_ROOM, BAGS } from '../game/content/bags.ts';
 import { ENCHANTS, ROMAN } from '../game/content/enchants.ts';
 import { type Item, KIND, PERKS, RARITIES, STAT_IDS, STATS, UNIQUES } from '../game/content/items.ts';
 import { JOBS, METAL_NAMES, materialId, materialName, TOOLS } from '../game/content/materials.ts';
 import { PETS } from '../game/content/pets.ts';
 import { QUESTS, type Reward } from '../game/content/quests.ts';
 import { DEEDS, SONGS } from '../game/content/secrets.ts';
-import { SKILLS, type SkillId, TALENT_IDS, TALENTS } from '../game/content/skills.ts';
+import { SKILLS, type SkillId } from '../game/content/skills.ts';
 import { CASTS, EFFECTS, SPELLS, spellName } from '../game/content/spells.ts';
+import { TALENTS, type TalentId } from '../game/content/talents.ts';
 import { TIER_LEVEL } from '../game/content/tiers.ts';
 import { TRINKETS } from '../game/content/trinkets.ts';
 import { BUILDINGS } from '../game/content/village.ts';
@@ -17,6 +19,7 @@ import type { GameEvent } from '../game/events.ts';
 import type { Task } from '../game/state.ts';
 import type { SpriteName } from '../scene/atlas.ts';
 import { abilitySprite, curioSprite, itemSprite, sprite, toolSprite } from '../scene/look.ts';
+import { milestones } from './milestones.ts';
 
 export const region = (i: number): Region => REGIONS[i] as Region;
 export const field = (i: number): Field => FIELDS[i] as Field;
@@ -117,18 +120,8 @@ export interface Banner {
   readonly grand?: boolean;
 }
 
-/** What a new level is good for, if it opens something. */
+/** What a new level lets one work with or wear. */
 function opensAt(skill: SkillId, level: number): string | null {
-  const talent = TALENT_IDS.find((t) => TALENTS[t].skill === skill && TALENTS[t].level === level);
-  if (talent) return `${TALENTS[talent].name}: ${TALENTS[talent].text.toLowerCase()}`;
-  const art = ARTS.find((a) => ART_LEVEL[a] === level);
-  if (art && skill === 'magic') return `${abilityOf(art, 'staff').name}, with a staff`;
-  if (art && skill === 'attack')
-    return art === 'breath'
-      ? `${abilityOf(art, 'sword').name}, with any weapon`
-      : `A new art for every weapon: ${ARMS.filter((a) => a !== 'staff')
-          .map((a) => abilityOf(art, a).name)
-          .join(', ')}`;
   const tier = (TIER_LEVEL as readonly number[]).indexOf(level);
   if (tier < 1) return null;
   if (skill === 'attack') return `You can wield ${METAL_NAMES[tier]?.toLowerCase()} weapons`;
@@ -136,6 +129,20 @@ function opensAt(skill: SkillId, level: number): string | null {
   const job = (Object.keys(JOBS) as (keyof typeof JOBS)[]).find((j) => JOBS[j].skill === skill);
   return job ? `${materialName(materialId(JOBS[job].makes, tier), 2)} are no longer beyond you` : null;
 }
+
+/** What is said when something learned pays off. The rest does its work quietly. */
+const BOONS: Partial<Record<TalentId, (gold: number) => string>> = {
+  nest: () => 'A nest comes down. Nobody is home, but something shines.',
+  oldgrowth: () => 'A giant of a tree, and all of it comes down.',
+  glitter: (gold) => `Gold in the rock! Worth ${short(gold)}.`,
+  geode: () => 'A hollow stone, full of runes.',
+  vein: () => 'You have struck a vein! Everything goes twice as fast.',
+  sunken: () => 'That is not a fish. That is a chest.',
+  nottoday: () => 'Not today.',
+  fairyfriend: () => 'The fairy looks at the bottle, looks at you, and stays.',
+  wherewasi: () => 'Now, where were you? Right here.',
+  cousin: () => 'Somebody heard that, and is on the way.',
+};
 
 /** Puts an event into words: a line for the log, a banner for the great moments, both, or neither. */
 export function tell(e: GameEvent): { line?: Line; banner?: Banner } {
@@ -158,18 +165,26 @@ export function tell(e: GameEvent): { line?: Line; banner?: Banner } {
     case 'burnt':
       return { line: { text: `You burn the ${materialName(e.id).toLowerCase()}.`, tone: 'bad' } };
     case 'level': {
-      const opens = opensAt(e.skill, e.level);
-      const face = sprite(SKILLS[e.skill].icon);
+      const learnt = milestones(e.skill).filter((m) => m.level === e.level);
+      const opens = [...learnt.map((m) => `${m.name}: ${m.text}`), opensAt(e.skill, e.level)].filter((x) => x !== null).join('. ');
+      const face = learnt.at(-1)?.icon ?? sprite(SKILLS[e.skill].icon);
       return {
-        line: { text: `${SKILLS[e.skill].name} is now level ${e.level}.${opens ? ` ${opens}.` : ''}`, icon: face, tone: 'good' },
+        line: {
+          text: `${SKILLS[e.skill].name} is now level ${e.level}.${opens ? ` ${opens}.` : ''}`,
+          icon: face,
+          tone: learnt.length ? 'gold' : 'good',
+        },
         // Most levels are a line in the log; those that open something are an occasion.
-        ...(opens || e.level === 99 || e.level <= 3
+        ...(opens || e.level <= 3
           ? {
               banner: {
-                title: `${SKILLS[e.skill].name} ${e.level}`,
-                text: e.level === 99 ? 'There is nothing left to teach you.' : (opens ?? SKILLS[e.skill].gives),
+                // Something learned for good is worth more than its number.
+                title: learnt.length ? learnt.map((m) => m.name).join(', ') : `${SKILLS[e.skill].name} ${e.level}`,
+                text: learnt.length
+                  ? `${SKILLS[e.skill].name} ${e.level}. ${learnt.map((m) => m.text).join('. ')}`
+                  : opens || SKILLS[e.skill].gives,
                 icon: face,
-                grand: opens !== null,
+                grand: opens !== '',
               },
             }
           : {}),
@@ -185,6 +200,18 @@ export function tell(e: GameEvent): { line?: Line; banner?: Banner } {
       return {
         line: { text: `You find the ${key}.`, icon: 'key', tone: 'gold' },
         banner: { title: key, text: `It opens ${name}`, icon: 'key', grand: true },
+      };
+    }
+    case 'boon': {
+      const said = BOONS[e.id];
+      return said ? { line: { text: said(e.gold), icon: sprite(TALENTS[e.id].icon), tone: 'gold' } } : {};
+    }
+    case 'bag': {
+      const { name, text } = BAGS[e.id];
+      const face = sprite(`bag-${e.id}`);
+      return {
+        line: { text: `${name}! Room for ${BAG_ROOM} more pieces. ${text}`, icon: face, tone: 'r4' },
+        banner: { title: name, text: `Room for ${BAG_ROOM} more pieces of gear`, icon: face, grand: true },
       };
     }
     case 'treasure': {

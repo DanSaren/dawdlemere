@@ -7,6 +7,7 @@ import { glyphs } from './glyphs.ts';
 import { goods } from './goods.ts';
 import { hero } from './hero.ts';
 import { items } from './items.ts';
+import { bags, knacks } from './knacks.ts';
 import { mapsigns } from './mapsigns.ts';
 import { monsters } from './monsters.ts';
 import { props, signs } from './props.ts';
@@ -30,6 +31,8 @@ export const sprites: Record<string, Surface | Surface[]> = {
   ...inHand,
   ...spells,
   ...arts,
+  ...knacks,
+  ...bags,
   ...mapsigns,
   ...footing,
   ...Object.fromEntries(Object.entries(clutter).map(([name, s]) => [`prop-${name}`, s])),
